@@ -1,0 +1,12 @@
+# {§packaging-lifecycle} Copy to ~/.config/environment.d/50-plurnk.conf (chmod 0600).
+# Loaded by systemd --user and uwsm at login; never commit real keys.
+
+# Keep daemon lifecycle owned by plurnk.socket and package updates owned by pacman / mise:
+PLURNK_CLIENT_AUTOSTART=0
+PLURNK_SERVICE_UPDATEABLE=0
+
+# Provider API keys (keep mode 0600, or prefer *_API_KEY_FILE indirection in ~/.config/plurnk/.env):
+# ANTHROPIC_API_KEY=
+# OPENAI_API_KEY=
+# GEMINI_API_KEY=
+# OPENROUTER_API_KEY=

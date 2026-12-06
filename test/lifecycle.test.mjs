@@ -1,0 +1,140 @@
+// {§packaging-lifecycle} {§agent-launcher} Hermetic tests for bin/plurnk-omarchy install/uninstall/status/launch/web.
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { chmod, mkdtemp, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, test } from "node:test";
+import { validatePluginFolder } from "../scripts/validate-plugin.mjs";
+
+const REPO_ROOT = new URL("..", import.meta.url).pathname;
+const CLI = join(REPO_ROOT, "bin/plurnk-omarchy");
+
+const makeFakeBin = async (dir, name, body) => {
+    const file = join(dir, name);
+    await writeFile(file, `#!/usr/bin/env bash\nset -euo pipefail\n${body}\n`);
+    await chmod(file, 0o755);
+};
+
+describe("plurnk-omarchy lifecycle and launcher CLI ({§packaging-lifecycle}, {§agent-launcher})", () => {
+    test("installs and uninstalls socket units, 0600 env.d, window rules, and plugin without clobbering user files ({§packaging-lifecycle})", async () => {
+        const sandbox = await mkdtemp(join(tmpdir(), "plurnk-omarchy-cli-"));
+        try {
+            const home = join(sandbox, "home");
+            const configHome = join(home, ".config");
+            const dataHome = join(home, ".local/share");
+            const binDir = join(sandbox, "bin");
+            const unitDir = join(sandbox, "units");
+            await mkdir(binDir, { recursive: true });
+            await mkdir(unitDir, { recursive: true });
+            await mkdir(configHome, { recursive: true });
+            await mkdir(dataHome, { recursive: true });
+
+            await makeFakeBin(binDir, "plurnk", 'printf "plurnk %s\\n" "$*"');
+            await makeFakeBin(binDir, "plurnk-service", 'printf "plurnk-service %s\\n" "$*"');
+            await writeFile(join(unitDir, "plurnk.service"), "[Unit]\nDescription=Plurnk\n[Service]\nExecStart=/usr/bin/env plurnk-service start\n");
+            await writeFile(join(unitDir, "plurnk.socket"), "[Socket]\nListenStream=127.0.0.1:1066\n");
+
+            // Pre-existing user-owned menu extension must NOT be overwritten without --force.
+            const menuPath = join(configHome, "omarchy/extensions/omarchy-menu.jsonc");
+            await mkdir(join(configHome, "omarchy/extensions"), { recursive: true });
+            await writeFile(menuPath, '// Custom user menu\n{"custom": {"label": "KeepMe"}}\n');
+
+            const env = {
+                ...process.env,
+                HOME: home,
+                XDG_CONFIG_HOME: configHome,
+                XDG_DATA_HOME: dataHome,
+                PLURNK_SERVICE_UNIT_DIR: unitDir,
+                PATH: `${binDir}:${process.env.PATH ?? ""}`,
+            };
+
+            execFileSync(CLI, ["install", "--no-systemctl", "--with-menu", "--idle-sec", "180"], {
+                env,
+                encoding: "utf8",
+            });
+
+            // Verify user menu was preserved.
+            assert.match(await readFile(menuPath, "utf8"), /KeepMe/);
+
+            // Verify drop-in pins absolute node + plurnk-service, PLURNK_SERVICE_UPDATEABLE=0, and idle exit.
+            const dropin = await readFile(join(configHome, "systemd/user/plurnk.service.d/omarchy.conf"), "utf8");
+            assert.match(dropin, /Environment=PLURNK_SERVICE_UPDATEABLE=0/);
+            assert.match(dropin, /Environment=PLURNK_SERVICE_IDLE_EXIT_SEC=180/);
+            assert.match(dropin, new RegExp(`ExecStart=.*${join(binDir, "plurnk-service")} start`));
+
+            // Verify environment.d file permissions are strictly 0600.
+            const envdPath = join(configHome, "environment.d/50-plurnk-omarchy.conf");
+            const envdStat = await stat(envdPath);
+            assert.equal(envdStat.mode & 0o777, 0o600);
+
+            // Verify installed plugin copy passes full plugin validation with zero symlinks.
+            const pluginDir = join(configHome, "omarchy/plugins/plurnk.omarchy");
+            assert.deepEqual(await validatePluginFolder(pluginDir), []);
+
+            // Verify status --json reports hibernated when lockfile is absent, and running when live PID holds lock.
+            const statusIdle = JSON.parse(execFileSync(CLI, ["status", "--json"], { env, encoding: "utf8" }));
+            assert.equal(statusIdle.daemonState, "hibernated");
+            assert.equal(statusIdle.pluginInstalled, true);
+
+            await mkdir(join(dataHome, "plurnk"), { recursive: true });
+            await writeFile(join(dataHome, "plurnk/plurnk.db.lock"), JSON.stringify({ pid: process.pid }));
+            const statusLive = JSON.parse(execFileSync(CLI, ["status", "--json"], { env, encoding: "utf8" }));
+            assert.equal(statusLive.daemonState, "running");
+            assert.equal(statusLive.daemonPid, process.pid);
+
+            // Uninstall removes managed files while leaving user-owned menu intact.
+            execFileSync(CLI, ["uninstall", "--no-systemctl"], { env, encoding: "utf8" });
+            assert.equal(existsSync(pluginDir), false);
+            assert.equal(existsSync(envdPath), false);
+            assert.match(await readFile(menuPath, "utf8"), /KeepMe/);
+        } finally {
+            await rm(sandbox, { recursive: true, force: true });
+        }
+    });
+
+    test("launch, prompt, and web honor ~/Work fallback and app-id forwarding ({§agent-launcher})", async () => {
+        const sandbox = await mkdtemp(join(tmpdir(), "plurnk-omarchy-launch-"));
+        try {
+            const home = join(sandbox, "home");
+            const workDir = join(home, "Work");
+            const binDir = join(sandbox, "bin");
+            await mkdir(workDir, { recursive: true });
+            await mkdir(binDir, { recursive: true });
+
+            await makeFakeBin(binDir, "plurnk", 'printf "cwd=%s args=%s\\n" "$PWD" "$*"');
+            await makeFakeBin(binDir, "omarchy-launch-tui", 'printf "tui cwd=%s args=%s\\n" "$PWD" "$*"');
+
+            const env = {
+                ...process.env,
+                HOME: home,
+                PATH: `${binDir}:${process.env.PATH ?? ""}`,
+            };
+
+            const tuiOut = execFileSync(CLI, ["launch", "--session", "dev1"], {
+                cwd: home,
+                env,
+                encoding: "utf8",
+            });
+            assert.match(tuiOut, new RegExp(`tui cwd=${workDir}`));
+            assert.match(tuiOut, /--app-id=org\.omarchy\.plurnk .*plurnk --session dev1/);
+
+            const inlineOut = execFileSync(CLI, ["launch", "--inline", "--", "--workspace", "demo"], {
+                cwd: home,
+                env,
+                encoding: "utf8",
+            });
+            assert.match(inlineOut, new RegExp(`^cwd=${workDir} args=--workspace demo`));
+
+            const webOut = execFileSync(CLI, ["web", "--workspace", "demo", "--session", "s1"], {
+                cwd: home,
+                env,
+                encoding: "utf8",
+            });
+            assert.match(webOut, /args=web --app --workspace demo --session s1/);
+        } finally {
+            await rm(sandbox, { recursive: true, force: true });
+        }
+    });
+});

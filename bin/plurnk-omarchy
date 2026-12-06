@@ -1,0 +1,423 @@
+#!/usr/bin/env bash
+# {§boundary} {§packaging-lifecycle} {§agent-launcher}
+# Standalone Omarchy lifecycle, packaging, and launcher integration CLI for Plurnk.
+
+set -euo pipefail
+
+MANAGED_HEADER="# Managed by plurnk-omarchy — do not edit by hand unless removing this header."
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+REPO_ROOT=$(cd -- "$SCRIPT_DIR/.." && pwd)
+
+CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
+DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
+PLUGIN_ID="plurnk.omarchy"
+
+fail() {
+    printf 'plurnk-omarchy: %s\n' "$*" >&2
+    exit 1
+}
+
+usage() {
+    cat <<'EOF'
+Usage: plurnk-omarchy <command> [options]
+
+Commands:
+  install [--dry-run] [--force] [--with-menu] [--idle-sec <n>] [--no-systemctl]
+      Install systemd user plurnk.socket hibernation units, uwsm environment.d
+      defaults, Hyprland window rules snippet, and the plurnk.omarchy plugin.
+  uninstall [--dry-run] [--no-systemctl]
+      Remove plurnk-omarchy managed units, snippets, and plugin checkout.
+  status [--json]
+      Inspect Plurnk CLI/daemon binaries, socket unit, lock liveness, and plugin state
+      without waking a hibernated plurnk.socket daemon.
+  validate [<plugin-dir>]
+      Validate the plugin manifest, entry points, QML rules, and symlink absence.
+  launch [--inline] [--session <name>|--continue] [--app-id=<id>] [-- <plurnk-args...>]
+      Launch interactive Plurnk TUI (switching $HOME -> ~/Work when ~/Work exists).
+  prompt <message>
+      Launch Plurnk seeded with an initial prompt.
+  web [--browser] [--workspace <name>] [--session <name>]
+      Open Plurnk Web standalone app window (or browser tab with --browser).
+EOF
+}
+
+ augmented_path() {
+    local parts=("${PATH:-}")
+    [[ -d "$HOME/.local/bin" ]] && parts+=("$HOME/.local/bin")
+    [[ -d "$DATA_HOME/mise/shims" ]] && parts+=("$DATA_HOME/mise/shims")
+    [[ -d "$DATA_HOME/plurnk/node/bin" ]] && parts+=("$DATA_HOME/plurnk/node/bin")
+    local IFS=:
+    printf '%s' "${parts[*]}"
+}
+
+find_bin() {
+    PATH="$(augmented_path)" command -v "$1" 2>/dev/null || true
+}
+
+resolve_service_unit_dir() {
+    if [[ -n ${PLURNK_SERVICE_UNIT_DIR:-} && -d $PLURNK_SERVICE_UNIT_DIR ]]; then
+        printf '%s\n' "$PLURNK_SERVICE_UNIT_DIR"
+        return 0
+    fi
+    local svc_bin npm_bin global_root candidate
+    svc_bin=$(find_bin plurnk-service)
+    if [[ -n $svc_bin ]]; then
+        local resolved_svc
+        resolved_svc=$(readlink -f "$svc_bin" 2>/dev/null || printf '%s' "$svc_bin")
+        if cd -- "$(dirname -- "$resolved_svc")/.." 2>/dev/null; then
+            candidate=$(pwd)
+        else
+            candidate=""
+        fi
+        if [[ -n $candidate && -f "$candidate/plurnk.service" && -f "$candidate/plurnk.socket" ]]; then
+            printf '%s\n' "$candidate"
+            return 0
+        fi
+    fi
+    npm_bin=$(find_bin npm)
+    if [[ -n $npm_bin ]]; then
+        global_root=$("$npm_bin" root -g 2>/dev/null || true)
+        if [[ -n $global_root && -f "$global_root/@plurnk/plurnk-service/plurnk.service" ]]; then
+            printf '%s\n' "$global_root/@plurnk/plurnk-service"
+            return 0
+        fi
+    fi
+    return 1
+}
+
+is_managed_file() {
+    local target="$1"
+    [[ ! -e $target && ! -L $target ]] && return 0
+    [[ -f $target ]] && head -n 3 "$target" 2>/dev/null | grep -Fq "Managed by plurnk-omarchy"
+}
+
+write_managed_file() {
+    local mode="$1" target="$2" content="$3" dry_run="$4" force="$5"
+    if [[ -e $target || -L $target ]] && [[ $force != "true" ]] && ! is_managed_file "$target"; then
+        printf 'plurnk-omarchy: skipping user-owned file %s (pass --force to overwrite)\n' "$target" >&2
+        return 0
+    fi
+    if [[ $dry_run == "true" ]]; then
+        printf '[dry-run] write %s (%s)\n' "$target" "$mode"
+        return 0
+    fi
+    mkdir -p "$(dirname -- "$target")"
+    local tmp
+    tmp=$(mktemp "${target}.XXXXXX")
+    chmod "$mode" "$tmp"
+    printf '%s\n' "$content" >"$tmp"
+    mv "$tmp" "$target"
+}
+
+remove_managed_file() {
+    local target="$1" dry_run="$2"
+    [[ -e $target || -L $target ]] || return 0
+    if ! is_managed_file "$target"; then
+        printf 'plurnk-omarchy: keeping user-modified file %s\n' "$target" >&2
+        return 0
+    fi
+    if [[ $dry_run == "true" ]]; then
+        printf '[dry-run] rm -f %s\n' "$target"
+        return 0
+    fi
+    rm -f "$target"
+}
+
+enter_work_dir_if_home() {
+    if [[ $PWD == "$HOME" && -d "$HOME/Work" ]]; then
+        cd "$HOME/Work"
+    fi
+}
+
+cmd_install() {
+    local dry_run=false force=false with_menu=false run_systemctl=true idle_sec=300
+    while (( $# > 0 )); do
+        case "$1" in
+            --dry-run) dry_run=true; shift ;;
+            --force) force=true; shift ;;
+            --with-menu) with_menu=true; shift ;;
+            --no-systemctl) run_systemctl=false; shift ;;
+            --idle-sec)
+                [[ -n ${2:-} && $2 =~ ^[0-9]+$ ]] || fail "--idle-sec requires a non-negative integer"
+                idle_sec="$2"
+                shift 2
+                ;;
+            -h|--help) usage; exit 0 ;;
+            *) fail "unknown install option: $1" ;;
+        esac
+    done
+
+    local node_bin plurnk_bin svc_bin unit_dir
+    node_bin=$(find_bin node)
+    plurnk_bin=$(find_bin plurnk)
+    svc_bin=$(find_bin plurnk-service)
+    [[ -n $node_bin ]] || fail "node (>= 26) not found on PATH or mise shims"
+    [[ -n $plurnk_bin ]] || fail "plurnk CLI not found; install @plurnk/plurnk first"
+    [[ -n $svc_bin ]] || fail "plurnk-service not found; install @plurnk/plurnk-service first"
+    unit_dir=$(resolve_service_unit_dir) || fail "could not locate plurnk.service and plurnk.socket templates"
+
+    local systemd_dir="$CONFIG_HOME/systemd/user"
+    local service_content socket_content dropin_content envd_content hypr_content
+    service_content="$MANAGED_HEADER"$'\n'"$(cat "$unit_dir/plurnk.service")"
+    socket_content="$MANAGED_HEADER"$'\n'"$(cat "$unit_dir/plurnk.socket")"
+    dropin_content=$(cat <<EOF
+$MANAGED_HEADER
+[Service]
+Environment=PLURNK_SERVICE_UPDATEABLE=0
+Environment=PLURNK_SERVICE_IDLE_EXIT_SEC=$idle_sec
+ExecStart=
+ExecStart=$node_bin $svc_bin start
+ExecReload=
+ExecReload=$node_bin $svc_bin reload
+EOF
+)
+    envd_content=$(cat <<EOF
+$MANAGED_HEADER
+PLURNK_CLIENT_AUTOSTART=0
+PLURNK_SERVICE_UPDATEABLE=0
+EOF
+)
+    hypr_content="$MANAGED_HEADER"$'\n'"$(cat "$REPO_ROOT/packaging/hypr/plurnk-windowrules.conf")"
+
+    write_managed_file 0644 "$systemd_dir/plurnk.service" "$service_content" "$dry_run" "$force"
+    write_managed_file 0644 "$systemd_dir/plurnk.socket" "$socket_content" "$dry_run" "$force"
+    write_managed_file 0644 "$systemd_dir/plurnk.service.d/omarchy.conf" "$dropin_content" "$dry_run" "$force"
+    write_managed_file 0600 "$CONFIG_HOME/environment.d/50-plurnk-omarchy.conf" "$envd_content" "$dry_run" "$force"
+    write_managed_file 0644 "$CONFIG_HOME/hypr/plurnk-windowrules.conf" "$hypr_content" "$dry_run" "$force"
+
+    local plugin_dest="$CONFIG_HOME/omarchy/plugins/$PLUGIN_ID"
+    if [[ $dry_run == "true" ]]; then
+        printf '[dry-run] install plugin %s -> %s\n' "$REPO_ROOT" "$plugin_dest"
+    else
+        if [[ -e $plugin_dest || -L $plugin_dest ]]; then
+            if [[ $force != "true" && ! -f "$plugin_dest/.plurnk-omarchy-managed" ]]; then
+                printf 'plurnk-omarchy: skipping existing plugin checkout %s (pass --force to replace)\n' "$plugin_dest" >&2
+            else
+                rm -rf "$plugin_dest"
+            fi
+        fi
+        if [[ ! -e $plugin_dest ]]; then
+            mkdir -p "$plugin_dest/quickshell"
+            cp "$REPO_ROOT/manifest.json" "$REPO_ROOT/LICENSE" "$REPO_ROOT/README.md" "$plugin_dest/"
+            cp -r "$REPO_ROOT/quickshell/." "$plugin_dest/quickshell/"
+            rm -rf "$plugin_dest/quickshell/__pycache__"
+            printf '%s\n' "$MANAGED_HEADER" >"$plugin_dest/.plurnk-omarchy-managed"
+        fi
+    fi
+
+    if [[ $with_menu == "true" ]]; then
+        local menu_dest="$CONFIG_HOME/omarchy/extensions/omarchy-menu.jsonc"
+        local menu_content
+        menu_content="// Managed by plurnk-omarchy"$'\n'"$(cat "$REPO_ROOT/packaging/extensions/omarchy-menu.jsonc.example")"
+        if [[ -e $menu_dest && $force != "true" ]] && ! head -n 2 "$menu_dest" 2>/dev/null | grep -Fq "Managed by plurnk-omarchy"; then
+            printf 'plurnk-omarchy: %s already exists; merge packaging/extensions/omarchy-menu.jsonc.example manually or pass --force\n' "$menu_dest" >&2
+        elif [[ $dry_run == "true" ]]; then
+            printf '[dry-run] write %s (0644)\n' "$menu_dest"
+        else
+            mkdir -p "$(dirname -- "$menu_dest")"
+            printf '%s\n' "$menu_content" >"$menu_dest"
+        fi
+    fi
+
+    if [[ $run_systemctl == "true" && $dry_run != "true" ]] && command -v systemctl >/dev/null 2>&1; then
+        systemctl --user daemon-reload
+        systemctl --user disable plurnk.service >/dev/null 2>&1 || true
+        systemctl --user enable --now plurnk.socket
+    fi
+
+    if [[ $dry_run != "true" ]] && command -v omarchy-shell >/dev/null 2>&1; then
+        omarchy-shell -q shell rescanPlugins >/dev/null 2>&1 || true
+    fi
+}
+
+cmd_uninstall() {
+    local dry_run=false run_systemctl=true
+    while (( $# > 0 )); do
+        case "$1" in
+            --dry-run) dry_run=true; shift ;;
+            --no-systemctl) run_systemctl=false; shift ;;
+            -h|--help) usage; exit 0 ;;
+            *) fail "unknown uninstall option: $1" ;;
+        esac
+    done
+
+    if [[ $run_systemctl == "true" && $dry_run != "true" ]] && command -v systemctl >/dev/null 2>&1; then
+        systemctl --user disable --now plurnk.socket >/dev/null 2>&1 || true
+        systemctl --user stop plurnk.service >/dev/null 2>&1 || true
+    fi
+
+    local systemd_dir="$CONFIG_HOME/systemd/user"
+    remove_managed_file "$systemd_dir/plurnk.service.d/omarchy.conf" "$dry_run"
+    remove_managed_file "$systemd_dir/plurnk.socket" "$dry_run"
+    remove_managed_file "$systemd_dir/plurnk.service" "$dry_run"
+    remove_managed_file "$CONFIG_HOME/environment.d/50-plurnk-omarchy.conf" "$dry_run"
+    remove_managed_file "$CONFIG_HOME/hypr/plurnk-windowrules.conf" "$dry_run"
+
+    local plugin_dest="$CONFIG_HOME/omarchy/plugins/$PLUGIN_ID"
+    if [[ -d $plugin_dest && -f "$plugin_dest/.plurnk-omarchy-managed" ]]; then
+        if [[ $dry_run == "true" ]]; then
+            printf '[dry-run] rm -rf %s\n' "$plugin_dest"
+        else
+            rm -rf "$plugin_dest"
+        fi
+    fi
+
+    if [[ $run_systemctl == "true" && $dry_run != "true" ]] && command -v systemctl >/dev/null 2>&1; then
+        systemctl --user daemon-reload >/dev/null 2>&1 || true
+    fi
+    if [[ $dry_run != "true" ]] && command -v omarchy-shell >/dev/null 2>&1; then
+        omarchy-shell -q shell rescanPlugins >/dev/null 2>&1 || true
+    fi
+}
+
+cmd_status() {
+    local json_out=false
+    if [[ ${1:-} == "--json" ]]; then
+        json_out=true
+        shift
+    fi
+    (( $# == 0 )) || fail "unexpected status argument: $1"
+
+    local node_bin plurnk_bin svc_bin lock_file daemon_state="hibernated" pid=0 plugin_installed=false socket_state="unknown"
+    node_bin=$(find_bin node)
+    plurnk_bin=$(find_bin plurnk)
+    svc_bin=$(find_bin plurnk-service)
+    lock_file="$DATA_HOME/plurnk/plurnk.db.lock"
+
+    if [[ -f $lock_file ]] && command -v jq >/dev/null 2>&1; then
+        pid=$(jq -r '.pid // 0' "$lock_file" 2>/dev/null || printf '0')
+        if [[ $pid =~ ^[0-9]+$ ]] && (( pid > 0 )) && kill -0 "$pid" 2>/dev/null; then
+            daemon_state="running"
+        fi
+    fi
+    [[ -f "$CONFIG_HOME/omarchy/plugins/$PLUGIN_ID/manifest.json" ]] && plugin_installed=true
+    if command -v systemctl >/dev/null 2>&1; then
+        socket_state=$(systemctl --user is-active plurnk.socket 2>/dev/null || true)
+        [[ -n $socket_state ]] || socket_state="inactive"
+    fi
+
+    if [[ $json_out == "true" ]]; then
+        jq -nc \
+            --arg node "$node_bin" \
+            --arg plurnk "$plurnk_bin" \
+            --arg service "$svc_bin" \
+            --arg daemonState "$daemon_state" \
+            --argjson pid "$pid" \
+            --arg socketState "$socket_state" \
+            --argjson pluginInstalled "$plugin_installed" \
+            '{node: $node, plurnk: $plurnk, plurnkService: $service, daemonState: $daemonState, daemonPid: $pid, socketState: $socketState, pluginInstalled: $pluginInstalled}'
+    else
+        printf 'node:             %s\n' "${node_bin:-missing}"
+        printf 'plurnk:           %s\n' "${plurnk_bin:-missing}"
+        printf 'plurnk-service:   %s\n' "${svc_bin:-missing}"
+        printf 'plurnk.socket:    %s\n' "$socket_state"
+        local pid_suffix=""
+        if (( pid > 0 )) && [[ $daemon_state == "running" ]]; then
+            pid_suffix=" (pid $pid)"
+        fi
+        printf 'daemon:           %s%s\n' "$daemon_state" "$pid_suffix"
+        printf 'quickshell plugin:%s\n' "$( [[ $plugin_installed == "true" ]] && printf ' installed (%s)' "$PLUGIN_ID" || printf ' not installed' )"
+    fi
+}
+
+cmd_validate() {
+    local target="${1:-$REPO_ROOT}"
+    local node_bin
+    node_bin=$(find_bin node)
+    [[ -n $node_bin ]] || fail "node (>= 26) is required to run validate-plugin.mjs"
+    "$node_bin" "$REPO_ROOT/scripts/validate-plugin.mjs" "$target"
+    if command -v omarchy-plugin-validate >/dev/null 2>&1; then
+        omarchy-plugin-validate "$target"
+    fi
+}
+
+cmd_launch() {
+    local inline=false session="" continue_last=false app_id="org.omarchy.plurnk" extra=()
+    while (( $# > 0 )); do
+        case "$1" in
+            --inline) inline=true; shift ;;
+            --session)
+                [[ -n ${2:-} ]] || fail "--session requires a session name"
+                session="$2"
+                shift 2
+                ;;
+            --continue) continue_last=true; shift ;;
+            --app-id=*) app_id="${1#--app-id=}"; shift ;;
+            --) shift; extra+=("$@"); break ;;
+            *) fail "unknown launch option: $1" ;;
+        esac
+    done
+    if [[ -n $session && $continue_last == "true" ]]; then
+        fail "use either --session or --continue, not both"
+    fi
+
+    enter_work_dir_if_home
+    local plurnk_bin
+    plurnk_bin=$(find_bin plurnk)
+    [[ -n $plurnk_bin ]] || fail "plurnk CLI not found"
+
+    local cmd=("$plurnk_bin")
+    [[ -n $session ]] && cmd+=(--session "$session")
+    (( ${#extra[@]} > 0 )) && cmd+=("${extra[@]}")
+
+    if [[ $inline == "true" ]] || ! command -v omarchy-launch-tui >/dev/null 2>&1; then
+        exec "${cmd[@]}"
+    else
+        exec omarchy-launch-tui --app-id="$app_id" "${cmd[@]}"
+    fi
+}
+
+cmd_prompt() {
+    (( $# >= 1 )) || fail "usage: plurnk-omarchy prompt <message>"
+    local message="$*"
+    enter_work_dir_if_home
+    local plurnk_bin
+    plurnk_bin=$(find_bin plurnk)
+    [[ -n $plurnk_bin ]] || fail "plurnk CLI not found"
+
+    if command -v omarchy-launch-tui >/dev/null 2>&1 && [[ ! -t 0 ]]; then
+        exec omarchy-launch-tui --app-id="org.omarchy.plurnk" "$plurnk_bin" -- "$message"
+    else
+        exec "$plurnk_bin" -- "$message"
+    fi
+}
+
+cmd_web() {
+    local mode_flag="--app" args=()
+    while (( $# > 0 )); do
+        case "$1" in
+            --browser) mode_flag=""; shift ;;
+            --workspace|--session)
+                [[ -n ${2:-} ]] || fail "$1 requires a value"
+                args+=("$1" "$2")
+                shift 2
+                ;;
+            *) fail "unknown web option: $1" ;;
+        esac
+    done
+    local plurnk_bin
+    plurnk_bin=$(find_bin plurnk)
+    [[ -n $plurnk_bin ]] || fail "plurnk CLI not found"
+
+    if [[ -n $mode_flag ]]; then
+        exec "$plurnk_bin" web "$mode_flag" "${args[@]}"
+    else
+        exec "$plurnk_bin" web "${args[@]}"
+    fi
+}
+
+subcmd="${1:-}"
+[[ -n $subcmd ]] || { usage; exit 1; }
+shift
+
+case "$subcmd" in
+    install) cmd_install "$@" ;;
+    uninstall) cmd_uninstall "$@" ;;
+    status) cmd_status "$@" ;;
+    validate) cmd_validate "$@" ;;
+    launch) cmd_launch "$@" ;;
+    prompt) cmd_prompt "$@" ;;
+    web) cmd_web "$@" ;;
+    -h|--help|help) usage ;;
+    *) fail "unknown command: $subcmd" ;;
+esac

@@ -2,4 +2,41 @@
 
 Standalone [Omarchy](https://omarchy.org/) Linux integration for
 [Plurnk](https://github.com/plurnk/plurnk), built strictly over public Plurnk
-daemon, CLI, and POSIX/XDG seams.
+daemon (`:1066` `/acp`, `/notifications?passive=1`, `/health`), CLI (`plurnk`,
+`plurnk-service`), and POSIX/XDG seams.
+
+## Layout
+
+| Path | Purpose |
+|---|---|
+| `manifest.json`, `quickshell/` | First-class `omarchy-shell` Quickshell plugin (`plurnk.omarchy`: bar widget, `202` proposal review panel, and headless OS agent service) |
+| `bin/plurnk-omarchy` | Non-destructive lifecycle CLI (`install`, `uninstall`, `status`, `validate`, `launch`, `prompt`, `web`) |
+| `themed/`, `hooks/` | Omarchy `colors.toml` / `.svg.tpl` templates and `theme-set.d` live-reload hooks |
+| `skills/` | Omarchy `SKILL.md` conformance and crash-diagnosis workflow helpers |
+| `packaging/` | Arch/AUR `PKGBUILD`, `plurnk.socket` scale-to-zero drop-in, `uwsm` `environment.d` template, Hyprland window rules, `omarchy-menu.jsonc` extension, and upstream `omacom/omarchy` patch |
+| `SPEC.md`, `scripts/`, `test/` | Authoritative tagged contract, zero-symlink validators, and hermetic `node:test` verification suite |
+
+## Quick Start on Omarchy
+
+1. **Install Plurnk CLI & daemon** (reusing system Node >= 26 or `mise use -g node@26`):
+   ```bash
+   npm install -g --ignore-scripts @plurnk/plurnk @plurnk/plurnk-service
+   ```
+2. **Configure desktop-wide provider credentials** (`mode 0600` for `uwsm` and `systemd --user`):
+   ```bash
+   install -d -m 0700 ~/.config/environment.d
+   install -m 0600 packaging/environment.d/50-plurnk.conf.example ~/.config/environment.d/50-plurnk.conf
+   # Edit ~/.config/environment.d/50-plurnk.conf with your provider key(s), or configure *_API_KEY_FILE
+   ```
+3. **Enable `plurnk.socket` scale-to-zero hibernation & Quickshell plugin**:
+   ```bash
+   ./bin/plurnk-omarchy install
+   # Or add the Quickshell plugin directly from git:
+   omarchy plugin add https://github.com/plurnk/plurnk-omarchy.git --section right --yes
+   ```
+
+## Verification
+
+```bash
+./scripts/check.sh
+```
