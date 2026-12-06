@@ -24,13 +24,22 @@ describe("SPEC.md and plugin manifest validation ({§boundary}, {§plugin-manife
         assert.deepEqual(errors, []);
     });
 
-    test("rejects reserved omarchy.* id, missing entryPoints, symlinks, ShellRoot, and bare Color.* ({§plugin-manifest})", async () => {
+    test("rejects reserved omarchy.* id, missing entryPoints, symlinks, ShellRoot, bare Color.*, readonly host props, and invalid Style.font tokens ({§plugin-manifest})", async () => {
         const sandbox = await mkdtemp(join(tmpdir(), "plurnk-omarchy-manifest-"));
         try {
             await mkdir(join(sandbox, "quickshell"), { recursive: true });
             await writeFile(
                 join(sandbox, "quickshell/Widget.qml"),
-                "import QtQuick\nShellRoot { color: Color.background }\n",
+                [
+                    "import QtQuick",
+                    "ShellRoot {",
+                    "  readonly property var service: null",
+                    "  property color c1: Commons.Color.accent",
+                    "  property color c2: Color.background",
+                    "  property int sz: Style.font.sm",
+                    "}",
+                    "",
+                ].join("\n"),
             );
             await symlink(join(sandbox, "quickshell/Widget.qml"), join(sandbox, "bad-link.qml"));
             await writeFile(
@@ -50,6 +59,8 @@ describe("SPEC.md and plugin manifest validation ({§boundary}, {§plugin-manife
             assert.ok(errors.some((e) => e.includes("entryPoints.service")));
             assert.ok(errors.some((e) => e.includes("ShellRoot")));
             assert.ok(errors.some((e) => e.includes("unqualified Color.*")));
+            assert.ok(errors.some((e) => e.includes("host-injected property readonly")));
+            assert.ok(errors.some((e) => e.includes("Style.font.")));
             assert.ok(errors.some((e) => e.includes("symlinks are not allowed")));
         } finally {
             await rm(sandbox, { recursive: true, force: true });
