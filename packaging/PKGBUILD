@@ -1,0 +1,40 @@
+# {§packaging-lifecycle} Arch Linux / AUR packaging recipe for plurnk-omarchy.
+# Cooperates with pacman / omarchy update (PLURNK_SERVICE_UPDATEABLE=0) and system or mise Node >= 26.
+pkgname=plurnk-omarchy
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Omarchy Linux Quickshell, systemd socket hibernation, and launcher integration for Plurnk"
+arch=('any')
+url="https://github.com/plurnk/plurnk-omarchy"
+license=('MIT')
+depends=('bash' 'jq' 'python' 'systemd')
+optdepends=(
+    'nodejs>=26: system Node.js runtime when not managed via mise'
+    'quickshell: Omarchy shell bar widget and proposal review panel'
+    'hyprland: Wayland window rules and workspace context'
+)
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+check() {
+    cd "$srcdir/$pkgname-$pkgver"
+    if command -v node >/dev/null 2>&1 && command -v shellcheck >/dev/null 2>&1; then
+        ./scripts/check.sh
+    fi
+}
+
+package() {
+    cd "$srcdir/$pkgname-$pkgver"
+
+    install -d "$pkgdir/usr/share/$pkgname"
+    cp -r manifest.json SPEC.md README.md bin quickshell themed hooks skills packaging "$pkgdir/usr/share/$pkgname/"
+
+    install -d "$pkgdir/usr/bin"
+    cat >"$pkgdir/usr/bin/plurnk-omarchy" <<'EOF'
+#!/usr/bin/env bash
+exec /usr/share/plurnk-omarchy/bin/plurnk-omarchy "$@"
+EOF
+    chmod 0755 "$pkgdir/usr/bin/plurnk-omarchy"
+
+    install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

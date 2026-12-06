@@ -1,0 +1,40 @@
+# {§agent-launcher} Reference upstream patch for omacom/omarchy adding `plurnk`
+# to the closed `case` dispatch tables in `bin/omarchy-default-agent`,
+# `bin/omarchy-agent`, and `bin/omarchy-install-ai-cli`.
+--- a/bin/omarchy-default-agent
++++ b/bin/omarchy-default-agent
+@@ -65,6 +65,7 @@
+ kilo | kilocode | kilo-code) agent="kilo"; name="Kilo" ;;
+ devin | devin-cli) agent="devin"; name="Devin CLI" ;;
+ amp | ampcode) agent="amp"; name="Amp" ;;
++plurnk) agent="plurnk"; name="Plurnk" ;;
+ *)
+   echo "Usage: omarchy-default-agent <local|pi|omp|opencode|ori|claude|codex|grok|openclaw|agy|hermes|copilot|crush|cursor-agent|muse|kimi|qwen|dsh|mcode|freebuff|kilo|devin|amp|plurnk>"
+   exit 1
+--- a/bin/omarchy-agent
++++ b/bin/omarchy-agent
+@@ -325,6 +325,15 @@
+     command=(amp --dangerously-allow-all)
+   fi
+   ;;
++plurnk)
++  resume_supported=true
++  command=(plurnk)
++  if [[ -n $session ]]; then
++    command+=(--session "$session")
++  fi
++  [[ -n ${prompt:-} ]] && command+=(-- "$prompt")
++  ;;
+ *)
+   echo "Unsupported default agent: $agent" >&2
+   exit 1
+--- a/bin/omarchy-install-ai-cli
++++ b/bin/omarchy-install-ai-cli
+@@ -40,6 +40,7 @@
+ kilo) package=kilocode-cli ;;
+ devin) package=devin-cli ;;
+ amp) package=amp-cli ;;
++plurnk) package=plurnk ;;
+ *)
+   echo "Usage: omarchy-install-ai-cli [--check|--package] <agent>" >&2
+   exit 1

@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "id": "plurnk.omarchy",
+  "name": "Plurnk",
+  "version": "0.1.0",
+  "author": "Plurnk",
+  "license": "MIT",
+  "description": "Plurnk daemon watch widget, 202 proposal review panel, and headless OS agent service for Omarchy.",
+  "kinds": [
+    "bar-widget",
+    "panel",
+    "service"
+  ],
+  "keepLoaded": true,
+  "entryPoints": {
+    "barWidget": "quickshell/BarWidget.qml",
+    "panel": "quickshell/Panel.qml",
+    "service": "quickshell/Service.qml"
+  },
+  "barWidget": {
+    "displayName": "Plurnk",
+    "description": "Observe active Plurnk sessions and review 202 proposals from the Omarchy bar.",
+    "category": "Development",
+    "allowMultiple": false,
+    "defaultSection": "right",
+    "defaults": {
+      "daemonUrl": "http://127.0.0.1:1066",
+      "showIdleCount": false
+    },
+    "schema": [
+      {
+        "key": "daemonUrl",
+        "type": "string",
+        "label": "Plurnk daemon URL",
+        "defaultValue": "http://127.0.0.1:1066"
+      },
+      {
+        "key": "showIdleCount",
+        "type": "boolean",
+        "label": "Show workspace count while idle",
+        "defaultValue": false
+      }
+    ]
+  }
+}

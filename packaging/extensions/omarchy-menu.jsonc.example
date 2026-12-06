@@ -1,0 +1,26 @@
+{
+  // {§agent-launcher} Optional ~/.config/omarchy/extensions/omarchy-menu.jsonc entries for Plurnk.
+  "plurnk": {
+    "icon": "󰚩",
+    "label": "Plurnk",
+    "description": "Plurnk agentic workspace, proposals, and web UI"
+  },
+  "plurnk.tui": {
+    "icon": "",
+    "label": "Open Plurnk Terminal",
+    "action": "plurnk-omarchy launch",
+    "aliases": ["plurnk terminal", "plurnk tui"]
+  },
+  "plurnk.web": {
+    "icon": "󰖟",
+    "label": "Open Plurnk Web App",
+    "action": "plurnk-omarchy web",
+    "aliases": ["plurnk web"]
+  },
+  "plurnk.panel": {
+    "icon": "󰄬",
+    "label": "Review Pending Proposals",
+    "action": "omarchy-shell shell toggle plurnk.omarchy '{}'",
+    "aliases": ["plurnk proposals", "plurnk review"]
+  }
+}
