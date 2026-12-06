@@ -22,7 +22,7 @@ Standalone Omarchy Linux integration for Plurnk (`@plurnk/plurnk-service`, `@plu
 | Root manifest | `manifest.json` resides at the repository root with `schemaVersion: 1`, `id: "plurnk.omarchy"` (satisfying Omarchy's `^[A-Za-z0-9][A-Za-z0-9._-]*$` grammar while avoiding the reserved `omarchy.*` namespace), `keepLoaded: true`, `kinds: ["bar-widget", "panel", "service"]`, and `entryPoints` mapping `barWidget` (`quickshell/BarWidget.qml`), `panel` (`quickshell/Panel.qml`), and `service` (`quickshell/Service.qml`). |
 | Safe relative entry points | Every `entryPoints` path is relative, free of `..`, leading `/`, backslashes, and control characters, and resolves to a regular file inside the repository. |
 | Zero symlinks | No symlink may exist anywhere in the repository outside `.git` (`find . -name .git -prune -o -type l`). Development verification uses Node >= 26's built-in `node:test`, Python 3 stdlib, `jq`, and `shellcheck` with zero `node_modules` directory, keeping the working tree directly valid under `omarchy plugin validate .` at all times. |
-| Qt 6.12 & `omarchy-shell` QML | Entry points extend `Item` (`BarWidget` or `Item`), never `ShellRoot`, qualify `Commons.Color` via `import qs.Commons as Commons`, expose `open(payloadJson)` and `close()` on `Panel.qml`, and centralize background daemon observation inside singleton `Service.qml` rather than per-monitor `BarWidget.qml` instances. |
+| Qt 6.12 & `omarchy-shell` QML | Entry points extend `Item` (`BarWidget` or `Item`), never `ShellRoot`, qualify `Commons.Color` via `import qs.Commons as Commons`, keep host-injected properties (`service`, `shell`, `manifest`, `omarchyPath`, `pluginRegistry`, `barWidgetRegistry`) writable, use valid `Style.font` tokens (`caption`, `bodySmall`, `body`, `subtitle`, `title`, `heading`, `display`, `displayLarge`, `icon*`), expose `open(payloadJson)`, `close()`, and `opened` on `Panel.qml`, and centralize background daemon observation inside singleton `Service.qml` rather than per-monitor `BarWidget.qml` instances. |
 
 ## §packaging-lifecycle 3. Packaging, `systemd` Hibernation, and Credential Hygiene
 
@@ -42,3 +42,37 @@ Standalone Omarchy Linux integration for Plurnk (`@plurnk/plurnk-service`, `@plu
 | `~/Work` directory fallback | Matching `bin/omarchy-agent`, `bin/plurnk-omarchy launch` (TUI) and `bin/plurnk-omarchy prompt` switch from `$HOME` into `$HOME/Work` when `$PWD == "$HOME"` and `$HOME/Work` exists, avoiding workspace-root trust friction on `$HOME`. |
 | TUI & Web app identity | TUI launches via `omarchy-launch-tui --app-id=org.omarchy.plurnk` when inside an Omarchy session (falling back to inline `exec plurnk` when `--inline` is passed or `omarchy-launch-tui` is absent). `bin/plurnk-omarchy web` invokes `plurnk web --app` (falling back to `plurnk web`). `packaging/hypr/plurnk-windowrules.conf` provides matching Hyprland window rules for `org.omarchy.plurnk`, `org.plurnk.Plurnk`, and `plurnk`. |
 | Upstream `omacom/omarchy` integration | Because upstream `bin/omarchy-default-agent`, `bin/omarchy-agent`, and `bin/omarchy-install-ai-cli` dispatch from a closed `case "$agent"` table under `/usr/share/omarchy/bin`, `plurnk-omarchy` never monkey-patches pacman-owned `/usr/share/omarchy/bin/*` files; instead, it ships `packaging/upstream/omacom-omarchy-agent.patch` (`resume_supported=true`, `--session`, `--continue`, prompt forwarding) for upstream inclusion alongside standalone menu (`packaging/extensions/omarchy-menu.jsonc.example`) and keybinding integration. |
+
+## §watch-bridge 5. Passive Watch SSE Bridge and Socket Hibernation Preservation
+
+`quickshell/bridge.py` mediates between `Service.qml` and Plurnk's `:1066` HTTP/WebSocket endpoints using Python 3 standard-library transports only.
+
+| Invariant | Contract |
+|---|---|
+| Hibernation-safe local probing | On local loopback targets (`127.0.0.1` / `localhost` / `[::1]`) unless `--always-connect` is passed, `bridge.py watch` inspects `$XDG_DATA_HOME/plurnk/plurnk.db.lock` (`pid` liveness via `kill(pid, 0)`) before opening a TCP socket. When no live daemon owns the lock or after `service/hibernating` arrives on the Watch stream, the bridge emits `daemonState: "hibernated"` and monitors the lockfile path without connecting to `:1066`, ensuring passive bar observation never wakes `plurnk.socket` out of `0 MB` RSS hibernation. |
+| Passive SSE & `Last-Event-ID` | Connects to `GET /notifications?passive=1` (`Accept: text/event-stream`), forwarding `Last-Event-ID` across transient disconnects (`1.5s` exponential backoff capped at `30s`) and clearing `Last-Event-ID` upon `notifications/resync` to hydrate a fresh `notifications/snapshot`. |
+| Watch state reduction | Reduces `notifications/snapshot`, `workspace/*`, `session/*`, `loop/started`, `loop/parked`, `loop/proposal`, `loop/interaction`, `loop/gate-settled`, `loop/terminated`, and `service/hibernating` into single-line JSON snapshots on `stdout` (`workspaces`, `sessions`, `activeSessionsCount`, `runningChildrenCount`, `streamingCount`, `proposals`, `interactions`, `attentionCount`). |
+
+## §bar-widget 6. `plurnk.omarchy` Bar Widget (`quickshell/BarWidget.qml`)
+
+| Surface | Contract |
+|---|---|
+| Singleton service binding | `BarWidget.qml` extends `qs.Ui.BarWidget` (`moduleName: "plurnk.omarchy"`) and reads state solely from `bar.shell.serviceFor("plurnk.omarchy")`, opening zero per-monitor timers or processes. |
+| Status & attention chrome | Renders `PlurnkIcon.qml` using `Commons.Color` and `Style` tokens: muted while `hibernated`, active indicator when sessions are `running`, and an urgent/warning badge + count whenever `attentionCount > 0` (`loop/proposal` or `loop/interaction` awaiting operator action). |
+| Pointer actions | Left-click toggles `Panel.qml` via `bar.shell.toggle("plurnk.omarchy", "{}")`; middle-click opens `plurnk-omarchy web`; right-click launches `plurnk-omarchy launch`. |
+
+## §proposal-panel 7. Interactive Proposal Review & Session Panel (`quickshell/Panel.qml`)
+
+| Surface | Contract |
+|---|---|
+| Lifecycle & focus | `Panel.qml` exposes `open(payloadJson)` and `close()`, calls `shell.hide("plurnk.omarchy")` on user dismissal (`Esc` or scrim click), and follows `Commons.Color.popups.*` and `Style.cornerRadius`. |
+| `202` proposal inspection & settlement | Lists pending `review` proposals and `elicitation` questions with workspace/session provenance, operation/command or target file path, unified diff preview (`subject.diff.patch` / `body`), and **Accept**, **Reject**, **Cancel Loop**, and **Open in Plurnk** controls settled over `/acp` (`initialize` -> `session/resume` `<workspaceId>#<sessionName>` -> `session/request_permission` outcome or `session/cancel`). |
+| Session & launcher controls | Displays active and recent sessions (distinguishing root sessions from `work`/`fork` child sessions, lifecycle state, and latest reply excerpt) plus quick actions for **Terminal**, **Web App**, and **New Session in Focused Folder**. |
+
+## §headless-service 8. Headless OS Agent Service & IPC (`quickshell/Service.qml`)
+
+| Surface | Contract |
+|---|---|
+| Quickshell `ShellIpc` & CLI seam | `Service.qml` registers `ShellIpc { target: "plurnk.omarchy" }` exposing `status()`, `proposals()`, `settle(payloadJson)`, `cancel(payloadJson)`, `ask(payloadJson)`, `wake()`, and `refresh()`, mirrored on the command line via `plurnk-omarchy ask`, `plurnk-omarchy settle`, and `plurnk-omarchy cancel`. |
+| Consent-preserving `ask` modes | Headless queries run over `/acp` without exposing provider API keys to callers: `mode: "read-only"` (default) auto-rejects any `session/request_permission` gate and returns `{ ok, sessionId, reply, rejectedProposals }`; `mode: "review"` admits the prompt under `_meta.plurnk.proposalPolicy: "review"` so proposed edits queue safely in the `plurnk.omarchy` proposal panel for human confirmation. |
+

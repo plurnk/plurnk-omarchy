@@ -18,6 +18,32 @@ const FORBIDDEN_IDS = new Set([".", "__proto__", "constructor", "prototype"]);
 const isPlainObject = (value) =>
     typeof value === "object" && value !== null && !Array.isArray(value);
 
+const validateQmlSource = (qml, label, errors) => {
+    if (/\bShellRoot\s*\{/u.test(qml)) {
+        errors.push(`${label} must not declare ShellRoot`);
+    }
+    const uncommented = qml
+        .replace(/\/\*[\s\S]*?\*\//gu, "")
+        .replace(/\/\/[^\n]*/gu, "");
+    if (/(?<![\w.])Color\./u.test(uncommented)) {
+        errors.push(`${label} uses unqualified Color.* (Qt 6.12 requires Commons.Color.*)`);
+    }
+    if (
+        /\breadonly\s+property\s+\S+\s+(?:service|shell|manifest|omarchyPath|pluginRegistry|barWidgetRegistry)\b/u.test(
+            uncommented,
+        )
+    ) {
+        errors.push(
+            `${label} marks a host-injected property readonly (omarchy-shell assigns service/shell/manifest/omarchyPath on load)`,
+        );
+    }
+    if (/\bStyle\.font\.(?:xs|sm|md|lg|xl)\b/u.test(uncommented)) {
+        errors.push(
+            `${label} uses undefined Style.font.(xs|sm|md|lg|xl) token (use caption/bodySmall/body/subtitle/title/heading/display*)`,
+        );
+    }
+};
+
 const findSymlinks = async (rootDir, current = rootDir, found = []) => {
     const entries = await readdir(current);
     for (const name of entries) {
@@ -137,17 +163,7 @@ export const validatePluginFolder = async (pluginDir) => {
             }
             if (ep.endsWith(".qml")) {
                 const qml = await readFile(resolved, "utf8");
-                if (/\bShellRoot\s*\{/u.test(qml)) {
-                    errors.push(`QML entry point '${ep}' must not declare ShellRoot`);
-                }
-                const uncommented = qml
-                    .replace(/\/\*[\s\S]*?\*\//gu, "")
-                    .replace(/\/\/[^\n]*/gu, "");
-                if (/\bColor\./u.test(uncommented) && !/\bCommons\.Color\./u.test(uncommented)) {
-                    errors.push(
-                        `QML entry point '${ep}' uses unqualified Color.* (Qt 6.12 requires Commons.Color.*)`,
-                    );
-                }
+                validateQmlSource(qml, `QML entry point '${ep}'`, errors);
             }
         }
     }
@@ -163,6 +179,19 @@ export const validatePluginFolder = async (pluginDir) => {
     const symlinks = await findSymlinks(pluginDir);
     if (symlinks.length > 0) {
         errors.push(`symlinks are not allowed inside a plugin folder: ${symlinks[0]}`);
+    }
+
+    const qsDir = join(pluginDir, "quickshell");
+    try {
+        const qsEntries = await readdir(qsDir, { withFileTypes: true });
+        for (const ent of qsEntries) {
+            if (!ent.isFile() || !ent.name.endsWith(".qml")) continue;
+            const relQml = `quickshell/${ent.name}`;
+            const qml = await readFile(join(qsDir, ent.name), "utf8");
+            validateQmlSource(qml, `QML file '${relQml}'`, errors);
+        }
+    } catch {
+        // Entry point validation above reports missing quickshell files.
     }
 
     return errors;

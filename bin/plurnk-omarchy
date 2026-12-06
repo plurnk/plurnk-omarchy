@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# {§boundary} {§packaging-lifecycle} {§agent-launcher}
+# {§boundary} {§packaging-lifecycle} {§agent-launcher} {§headless-service}
 # Standalone Omarchy lifecycle, packaging, and launcher integration CLI for Plurnk.
 
 set -euo pipefail
@@ -38,6 +38,12 @@ Commands:
       Launch Plurnk seeded with an initial prompt.
   web [--browser] [--workspace <name>] [--session <name>]
       Open Plurnk Web standalone app window (or browser tab with --browser).
+  ask [--url <url>] [--mode read-only|review] [--cwd <dir>] [--workspace <name>] [--session <name>] <prompt>
+      Dispatch a headless read-only or proposal-gated query over /acp.
+  settle [--url <url>] --workspace <id|name> --session <name> --decision <accept|reject|cancel> [--coordinate <coord>]
+      Settle a pending 202 proposal over /acp.
+  cancel [--url <url>] --workspace <id|name> --session <name>
+      Cancel an active session loop over /acp.
 EOF
 }
 
@@ -418,6 +424,15 @@ case "$subcmd" in
     launch) cmd_launch "$@" ;;
     prompt) cmd_prompt "$@" ;;
     web) cmd_web "$@" ;;
+    ask|settle|cancel)
+        url_args=()
+        if [[ ${1:-} == "--url" ]]; then
+            [[ -n ${2:-} ]] || fail "--url requires a value"
+            url_args=(--url "$2")
+            shift 2
+        fi
+        exec python3 "$REPO_ROOT/quickshell/bridge.py" "${url_args[@]}" "$subcmd" "$@"
+        ;;
     -h|--help|help) usage ;;
     *) fail "unknown command: $subcmd" ;;
 esac
