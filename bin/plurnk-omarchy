@@ -116,7 +116,7 @@ resolve_service_unit_dir() {
 is_managed_file() {
     local target="$1"
     [[ ! -e $target && ! -L $target ]] && return 0
-    [[ -f $target ]] && head -n 3 "$target" 2>/dev/null | grep -Fq "Managed by plurnk-omarchy"
+    [[ -f $target ]] && grep -Fq "Managed by plurnk-omarchy" < <(head -n 3 "$target" 2>/dev/null || true)
 }
 
 write_managed_file() {
@@ -309,11 +309,11 @@ EOF
         if [[ ! -e $plugin_dest ]]; then
             mkdir -p "$plugin_dest/bin" "$plugin_dest/quickshell" "$plugin_dest/themed" "$plugin_dest/models" "$plugin_dest/skills"
             cp "$REPO_ROOT/manifest.json" "$REPO_ROOT/LICENSE" "$REPO_ROOT/README.md" "$plugin_dest/"
-            cp -r "$REPO_ROOT/bin/." "$plugin_dest/bin/"
-            cp -r "$REPO_ROOT/quickshell/." "$plugin_dest/quickshell/"
-            cp -r "$REPO_ROOT/themed/." "$plugin_dest/themed/"
-            cp -r "$REPO_ROOT/models/." "$plugin_dest/models/"
-            cp -r "$REPO_ROOT/skills/." "$plugin_dest/skills/"
+            cp -R "$REPO_ROOT/bin/." "$plugin_dest/bin/"
+            cp -R "$REPO_ROOT/quickshell/." "$plugin_dest/quickshell/"
+            cp -R "$REPO_ROOT/themed/." "$plugin_dest/themed/"
+            cp -R "$REPO_ROOT/models/." "$plugin_dest/models/"
+            cp -R "$REPO_ROOT/skills/." "$plugin_dest/skills/"
             rm -rf "$plugin_dest/quickshell/__pycache__" "$plugin_dest/themed/__pycache__" "$plugin_dest/models/__pycache__" "$plugin_dest/skills/__pycache__"
             printf '%s\n' "$MANAGED_HEADER" >"$plugin_dest/.plurnk-omarchy-managed"
         fi
@@ -323,7 +323,7 @@ EOF
         local menu_dest="$CONFIG_HOME/omarchy/extensions/omarchy-menu.jsonc"
         local menu_content
         menu_content="// Managed by plurnk-omarchy"$'\n'"$(cat "$REPO_ROOT/packaging/extensions/omarchy-menu.jsonc.example")"
-        if [[ -e $menu_dest && $force != "true" ]] && ! head -n 2 "$menu_dest" 2>/dev/null | grep -Fq "Managed by plurnk-omarchy"; then
+        if [[ -e $menu_dest && $force != "true" ]] && ! grep -Fq "Managed by plurnk-omarchy" < <(head -n 2 "$menu_dest" 2>/dev/null || true); then
             printf 'plurnk-omarchy: %s already exists; merge packaging/extensions/omarchy-menu.jsonc.example manually or pass --force\n' "$menu_dest" >&2
         elif [[ $dry_run == "true" ]]; then
             printf '[dry-run] write %s (0644)\n' "$menu_dest"
