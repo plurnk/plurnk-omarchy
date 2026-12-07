@@ -27,7 +27,7 @@ Item {
   Rectangle {
     anchors.fill: parent
     anchors.margins: root.frameInset
-    radius: Math.max(2, Math.min(Style.cornerRadius, width * 0.28))
+    radius: Style.cornerRadius > 0 ? Math.max(2, Math.min(Style.cornerRadius, width * 0.28)) : 0
     color: "transparent"
     border.width: root.stroke
     border.color: root.color
@@ -69,6 +69,7 @@ Item {
     borderSpec: Border.flat(Commons.Color.popups.background, 1)
 
     Text {
+      textFormat: Text.PlainText
       anchors.centerIn: parent
       text: root.attentionCount > 9 ? "+" : String(root.attentionCount)
       color: Commons.Color.background

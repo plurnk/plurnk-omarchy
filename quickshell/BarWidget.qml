@@ -30,15 +30,19 @@ BarWidget {
     return ""
   }
 
+  function sanitizePlainTooltip(raw) {
+    return String(raw || "").replace(/[<>&]/g, "")
+  }
+
   readonly property string tooltipText: {
     if (attentionCount > 0) {
-      return "Plurnk · " + String(attentionCount) + " pending gate" + (attentionCount === 1 ? "" : "s") + " awaiting review"
+      return sanitizePlainTooltip("Plurnk · " + String(attentionCount) + " pending gate" + (attentionCount === 1 ? "" : "s") + " awaiting review")
     }
     if (activeCount > 0) {
-      return "Plurnk · " + String(activeCount) + " active session" + (activeCount === 1 ? "" : "s")
-        + (childCount > 0 ? (" (" + String(childCount) + " child)") : "")
+      return sanitizePlainTooltip("Plurnk · " + String(activeCount) + " active session" + (activeCount === 1 ? "" : "s")
+        + (childCount > 0 ? (" (" + String(childCount) + " child)") : ""))
     }
-    if (daemonState === "running") return "Plurnk · idle (" + String(workspaceCount) + " workspaces)"
+    if (daemonState === "running") return sanitizePlainTooltip("Plurnk · idle (" + String(workspaceCount) + " workspaces)")
     if (daemonState === "offline") return "Plurnk · offline"
     return "Plurnk · hibernated (click to inspect)"
   }
@@ -68,6 +72,7 @@ BarWidget {
     }
 
     Text {
+      textFormat: Text.PlainText
       visible: !root.vertical && root.labelText.length > 0
       anchors.verticalCenter: parent.verticalCenter
       text: root.labelText
@@ -95,9 +100,11 @@ BarWidget {
       if (!root.bar) return
       root.bar.hideTooltip(root)
       if (mouse.button === Qt.MiddleButton) {
-        root.bar.run("plurnk-omarchy web")
+        if (root.service) root.service.openWeb("", "")
+        else root.bar.run("plurnk-omarchy web")
       } else if (mouse.button === Qt.RightButton) {
-        root.bar.run("plurnk-omarchy launch")
+        if (root.service) root.service.openTerminal("", "")
+        else root.bar.run("plurnk-omarchy launch")
       } else if (root.bar.shell && typeof root.bar.shell.toggle === "function") {
         root.bar.shell.toggle("plurnk.omarchy", "{}")
       } else {

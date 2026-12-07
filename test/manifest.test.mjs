@@ -37,6 +37,7 @@ describe("SPEC.md and plugin manifest validation ({§boundary}, {§plugin-manife
                     "  property color c1: Commons.Color.accent",
                     "  property color c2: Color.background",
                     "  property int sz: Style.font.sm",
+                    "  Text { text: 'unsafe' }",
                     "}",
                     "",
                 ].join("\n"),
@@ -61,6 +62,7 @@ describe("SPEC.md and plugin manifest validation ({§boundary}, {§plugin-manife
             assert.ok(errors.some((e) => e.includes("unqualified Color.*")));
             assert.ok(errors.some((e) => e.includes("host-injected property readonly")));
             assert.ok(errors.some((e) => e.includes("Style.font.")));
+            assert.ok(errors.some((e) => e.includes("Text.PlainText")));
             assert.ok(errors.some((e) => e.includes("symlinks are not allowed")));
         } finally {
             await rm(sandbox, { recursive: true, force: true });

@@ -42,6 +42,13 @@ const validateQmlSource = (qml, label, errors) => {
             `${label} uses undefined Style.font.(xs|sm|md|lg|xl) token (use caption/bodySmall/body/subtitle/title/heading/display*)`,
         );
     }
+    const textBlocks = [...uncommented.matchAll(/\bText\s*\{/gu)];
+    const plainFormats = [...uncommented.matchAll(/\btextFormat\s*:\s*Text\.PlainText\b/gu)];
+    if (textBlocks.length > plainFormats.length) {
+        errors.push(
+            `${label} declares Text { ... } without textFormat: Text.PlainText (${plainFormats.length}/${textBlocks.length})`,
+        );
+    }
 };
 
 const findSymlinks = async (rootDir, current = rootDir, found = []) => {
