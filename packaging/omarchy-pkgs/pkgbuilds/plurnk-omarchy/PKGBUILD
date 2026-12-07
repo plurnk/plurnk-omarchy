@@ -1,8 +1,8 @@
 # Maintainer: The Omarchy Authors
 # {§packaging-lifecycle} Arch Linux / omarchy-pkgs packaging recipe for plurnk-omarchy.
-_commit=e6ca0adf253821c3e2b1536324d292399a59636c
+_commit=6fba071c35645d34d5977cee802c3dfbe52714ee
 pkgname=plurnk-omarchy
-pkgver=0.1.2.r49.ge6ca0ad
+pkgver=0.1.3.r53.g6fba071
 pkgrel=1
 pkgdesc="Omarchy Linux Quickshell, systemd socket hibernation, and launcher integration for Plurnk"
 arch=('any')
