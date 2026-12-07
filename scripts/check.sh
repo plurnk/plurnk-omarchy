@@ -25,6 +25,13 @@ for f in hooks/* hooks/*.d/* skills/*; do
     fi
 done
 shellcheck -x "${shell_files[@]}"
+pkg_shell_files=()
+for pf in packaging/PKGBUILD packaging/*.install packaging/omarchy-pkgs/pkgbuilds/*/PKGBUILD packaging/omarchy-pkgs/pkgbuilds/*/*.install; do
+    [[ -f $pf ]] && pkg_shell_files+=("$pf")
+done
+if (( ${#pkg_shell_files[@]} > 0 )); then
+    shellcheck -s bash -e SC2034,SC2154 "${pkg_shell_files[@]}"
+fi
 
 for py in quickshell/*.py themed/*.py models/*.py "${python_files[@]}"; do
     [[ -f $py ]] || continue

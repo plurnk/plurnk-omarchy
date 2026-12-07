@@ -93,6 +93,15 @@ resolve_service_unit_dir() {
             return 0
         fi
     fi
+    for candidate in \
+        "/usr/lib/plurnk/lib/node_modules/@plurnk/plurnk/node_modules/@plurnk/plurnk-service" \
+        "/usr/lib/plurnk/lib/node_modules/@plurnk/plurnk-service" \
+        "/usr/lib/systemd/user"; do
+        if [[ -f "$candidate/plurnk.service" && -f "$candidate/plurnk.socket" ]]; then
+            printf '%s\n' "$candidate"
+            return 0
+        fi
+    done
     npm_bin=$(find_bin npm)
     if [[ -n $npm_bin ]]; then
         global_root=$("$npm_bin" root -g 2>/dev/null || true)
@@ -175,6 +184,15 @@ cmd_install() {
     [[ -n $svc_bin ]] || fail "plurnk-service not found; install @plurnk/plurnk-service first"
     unit_dir=$(resolve_service_unit_dir) || fail "could not locate plurnk.service and plurnk.socket templates"
 
+    local resolved_svc svc_shebang svc_exec_prefix
+    resolved_svc=$(readlink -f "$svc_bin" 2>/dev/null || printf '%s' "$svc_bin")
+    svc_shebang=$(head -n 1 "$resolved_svc" 2>/dev/null || true)
+    if [[ $svc_shebang == *node* || $resolved_svc == *.js || $resolved_svc == *.mjs ]]; then
+        svc_exec_prefix="$node_bin $svc_bin"
+    else
+        svc_exec_prefix="$svc_bin"
+    fi
+
     local systemd_dir="$CONFIG_HOME/systemd/user"
     local service_content socket_content dropin_content confd_content envd_content hypr_content
     service_content="$MANAGED_HEADER"$'\n'"$(cat "$unit_dir/plurnk.service")"
@@ -185,9 +203,9 @@ $MANAGED_HEADER
 Environment=PLURNK_SERVICE_UPDATEABLE=0
 Environment=PLURNK_SERVICE_IDLE_EXIT_SEC=$idle_sec
 ExecStart=
-ExecStart=$node_bin $svc_bin start
+ExecStart=$svc_exec_prefix start
 ExecReload=
-ExecReload=$node_bin $svc_bin reload
+ExecReload=$svc_exec_prefix reload
 EOF
 )
     confd_content=$(cat <<EOF
