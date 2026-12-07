@@ -1,8 +1,8 @@
 # Maintainer: The Omarchy Authors
 # {§packaging-lifecycle} Arch Linux / omarchy-pkgs packaging recipe for plurnk-omarchy.
-_commit=48ed8f7197121429d0b567602312f75436d8d4d1
+_commit=02fb9d326b9ba356e2a0b84fbaf0beb28fb2dba1
 pkgname=plurnk-omarchy
-pkgver=0.1.0.r41.g48ed8f7
+pkgver=0.1.0.r43.g02fb9d3
 pkgrel=1
 pkgdesc="Omarchy Linux Quickshell, systemd socket hibernation, and launcher integration for Plurnk"
 arch=('any')
@@ -10,10 +10,12 @@ url="https://github.com/plurnk/plurnk-omarchy"
 license=('MIT' 'Apache-2.0')
 depends=('plurnk' 'bash' 'jq' 'python' 'systemd')
 makedepends=('git')
+checkdepends=('nodejs>=26' 'shellcheck')
 optdepends=(
   'quickshell: Omarchy shell bar widget and proposal review panel'
   'hyprland: Wayland window rules and workspace context'
 )
+conflicts=('plurnk-omarchy-git')
 install=plurnk-omarchy.install
 source=("git+https://github.com/plurnk/plurnk-omarchy.git#commit=${_commit}")
 sha256sums=('SKIP')
@@ -24,14 +26,13 @@ prepare() {
     mkdir -p "${srcdir}/plurnk-omarchy"
     cp -a --no-preserve=ownership "${PLURNK_OMARCHY_SRC}/." "${srcdir}/plurnk-omarchy/"
     rm -rf "${srcdir:?}/plurnk-omarchy/.git"
+    find "${srcdir}/plurnk-omarchy" ! -type l -exec chmod go-w {} +
   fi
 }
 
 check() {
   cd "${srcdir}/plurnk-omarchy" || exit 1
-  if command -v node >/dev/null 2>&1 && command -v shellcheck >/dev/null 2>&1; then
-    ./scripts/check.sh
-  fi
+  ./scripts/check.sh
 }
 
 package() {
@@ -71,5 +72,6 @@ EOF
   chmod 0644 "${pkgdir}/usr/lib/environment.d/50-plurnk-omarchy.conf"
 
   install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+  find "${pkgdir}/usr" ! -type l -exec chmod go-w {} +
   chown -R root:root "${pkgdir}/usr"
 }

@@ -1,0 +1,102 @@
+# Maintainer: Plurnk Contributors <https://github.com/plurnk/plurnk-omarchy>
+# {§packaging-lifecycle} Arch User Repository (AUR) recipe for Plurnk CLI & daemon.
+# Named plurnk-bin per AUR submission guidelines because the npm release archive
+# ships prebuilt JavaScript and ABI-stable N-API prebuilds (zero node-gyp build).
+pkgname=plurnk-bin
+pkgver=12.0.0
+pkgrel=1
+pkgdesc="Plurnk terminal, web, and ACPv2 agentic coding environment (prebuilt npm release)"
+arch=('x86_64' 'aarch64')
+url="https://github.com/plurnk/plurnk"
+license=('MIT' 'Apache-2.0')
+depends=('nodejs>=26' 'glibc' 'gcc-libs' 'libxcb')
+makedepends=('npm')
+optdepends=(
+  'plurnk-omarchy: Omarchy Quickshell bar widget, theme sync, and local model integration'
+  'git: repository membership and working-tree status'
+  'ripgrep: fast workspace search'
+)
+provides=("plurnk=${pkgver}" 'plurnk-service')
+conflicts=('plurnk' 'plurnk-git')
+options=('!strip' '!debug')
+source=("plurnk-${pkgver}.tgz::https://registry.npmjs.org/@plurnk/plurnk/-/plurnk-${pkgver}.tgz")
+sha256sums=('57cb328ca88724e694256913ecb8313267b65a95ce6d8ea6e675c746539cd507')
+noextract=("plurnk-${pkgver}.tgz")
+
+package() {
+  local _arch=x64
+  if [[ $CARCH == "aarch64" ]]; then
+    _arch=arm64
+  fi
+
+  # Install outside /usr/lib/node_modules so package-managed files stay isolated
+  # from user npm state while --prefer-dedupe collapses shared @plurnk/* deps.
+  local _root="${pkgdir}/usr/lib/plurnk"
+  npm install --global --ignore-scripts --omit=dev --prefer-dedupe --no-audit --no-fund \
+    --cache "${srcdir}/npm-cache" --prefix "${_root}" "${srcdir}/plurnk-${pkgver}.tgz"
+  rm -rf "${_root:?}/bin" "${_root:?}/etc"
+
+  local _cli="${_root}/lib/node_modules/@plurnk/plurnk"
+  local _svc="${_cli}/node_modules/@plurnk/plurnk-service"
+  if [[ ! -d "${_svc}" && -d "${_root}/lib/node_modules/@plurnk/plurnk-service" ]]; then
+    _svc="${_root}/lib/node_modules/@plurnk/plurnk-service"
+  fi
+  [[ -f "${_cli}/bin/plurnk.js" && -f "${_svc}/dist/service.js" && -f "${_svc}/plurnk.service" && -f "${_svc}/plurnk.socket" ]]
+
+  # Remove prebuilt N-API addons for foreign OSes, architectures, and musl libc.
+  rm -rf "${_cli:?}/node_modules/@earendil-works/pi-tui/native/"{darwin,win32}
+  find "${_root}" -type d -regex '.*/prebuilds/[^/]+' ! -name "linux-${_arch}" -prune -exec rm -r {} +
+  find "${_root}" -maxdepth 7 -type d -name 'nice-*' -path '*/@napi-rs/*' ! -name "nice-linux-${_arch}-gnu" -prune -exec rm -r {} +
+
+  local _svc_rel="${_svc#"${pkgdir}"}"
+  install -dm755 "${pkgdir}/usr/bin"
+  cat >"${pkgdir}/usr/bin/plurnk" <<'EOF'
+#!/bin/sh
+export PLURNK_SERVICE_UPDATEABLE="${PLURNK_SERVICE_UPDATEABLE:-0}"
+exec /usr/bin/node /usr/lib/plurnk/lib/node_modules/@plurnk/plurnk/bin/plurnk.js "$@"
+EOF
+  cat >"${pkgdir}/usr/bin/plurnk-service" <<EOF
+#!/bin/sh
+export PLURNK_SERVICE_UPDATEABLE="\${PLURNK_SERVICE_UPDATEABLE:-0}"
+exec /usr/bin/node ${_svc_rel}/dist/service.js "\$@"
+EOF
+  chmod 0755 "${pkgdir}/usr/bin/plurnk" "${pkgdir}/usr/bin/plurnk-service"
+
+  # Desktop entry, hicolor icons, manpage, and shell completions.
+  install -Dm644 "${_cli}/dist/posix/applications/plurnk.desktop" \
+    "${pkgdir}/usr/share/applications/plurnk.desktop"
+  install -Dm644 "${_cli}/dist/posix/icons/hicolor/scalable/apps/plurnk.svg" \
+    "${pkgdir}/usr/share/icons/hicolor/scalable/apps/plurnk.svg"
+  install -Dm644 "${_cli}/dist/posix/icons/hicolor/symbolic/apps/plurnk-symbolic.svg" \
+    "${pkgdir}/usr/share/icons/hicolor/symbolic/apps/plurnk-symbolic.svg"
+  install -Dm644 "${_cli}/dist/posix/icons/hicolor/512x512/apps/plurnk.png" \
+    "${pkgdir}/usr/share/icons/hicolor/512x512/apps/plurnk.png"
+  install -Dm644 "${_cli}/dist/posix/icons/hicolor/192x192/apps/plurnk.png" \
+    "${pkgdir}/usr/share/icons/hicolor/192x192/apps/plurnk.png"
+  install -Dm644 "${_cli}/dist/posix/man/plurnk.1" \
+    "${pkgdir}/usr/share/man/man1/plurnk.1"
+  install -Dm644 "${_cli}/dist/posix/completions/plurnk.bash" \
+    "${pkgdir}/usr/share/bash-completion/completions/plurnk"
+  install -Dm644 "${_cli}/dist/posix/completions/_plurnk" \
+    "${pkgdir}/usr/share/zsh/site-functions/_plurnk"
+  install -Dm644 "${_cli}/dist/posix/completions/plurnk.fish" \
+    "${pkgdir}/usr/share/fish/vendor_completions.d/plurnk.fish"
+
+  # System-wide systemd user units and scale-to-zero socket preset.
+  install -dm755 "${pkgdir}/usr/lib/systemd/user" "${pkgdir}/usr/lib/systemd/user-preset"
+  sed -e 's|^ExecStart=.*|ExecStart=/usr/bin/plurnk-service start|' \
+      -e 's|^ExecReload=.*|ExecReload=/usr/bin/plurnk-service reload|' \
+      "${_svc}/plurnk.service" >"${pkgdir}/usr/lib/systemd/user/plurnk.service"
+  chmod 0644 "${pkgdir}/usr/lib/systemd/user/plurnk.service"
+  install -Dm644 "${_svc}/plurnk.socket" "${pkgdir}/usr/lib/systemd/user/plurnk.socket"
+  printf 'enable plurnk.socket\ndisable plurnk.service\n' \
+    >"${pkgdir}/usr/lib/systemd/user-preset/90-plurnk.preset"
+  chmod 0644 "${pkgdir}/usr/lib/systemd/user-preset/90-plurnk.preset"
+
+  install -Dm644 "${_cli}/LICENSE" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+  install -Dm644 "${_cli}/dist/posix/icons/hicolor/APACHE-2.0.txt" \
+    "${_cli}/dist/posix/icons/hicolor/NOTO-NOTICE.txt" \
+    -t "${pkgdir}/usr/share/licenses/${pkgname}/"
+  find "${pkgdir}/usr" ! -type l -exec chmod go-w {} +
+  chown -R root:root "${pkgdir}/usr"
+}

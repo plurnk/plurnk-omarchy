@@ -1,0 +1,24 @@
+pkgbase = plurnk-omarchy
+	pkgdesc = Omarchy Linux Quickshell, systemd socket hibernation, and launcher integration for Plurnk
+	pkgver = 0.1.1
+	pkgrel = 1
+	url = https://github.com/plurnk/plurnk-omarchy
+	install = plurnk-omarchy.install
+	arch = any
+	license = MIT
+	license = Apache-2.0
+	checkdepends = nodejs>=26
+	checkdepends = shellcheck
+	makedepends = git
+	depends = plurnk
+	depends = bash
+	depends = jq
+	depends = python
+	depends = systemd
+	optdepends = quickshell: Omarchy shell bar widget and proposal review panel
+	optdepends = hyprland: Wayland window rules and workspace context
+	conflicts = plurnk-omarchy-git
+	source = git+https://github.com/plurnk/plurnk-omarchy.git#tag=v0.1.1
+	sha256sums = SKIP
+
+pkgname = plurnk-omarchy

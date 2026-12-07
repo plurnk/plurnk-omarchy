@@ -14,16 +14,18 @@ daemon (`:1066` `/acp`, `/notifications?passive=1`, `/health`), CLI (`plurnk`,
 | `themed/`, `hooks/` | Omarchy `colors.toml` / `.svg.tpl` templates and `theme-set.d` live-reload hooks |
 | `models/` | Zero-copy `omarchy models` local & tailnet provider synchronization (`conf.d/50-omarchy-models.conf`) |
 | `skills/` | Omarchy `SKILL.md` `skill://` conformance (`check_skills.py`), `coredumpctl` crash handoff (`crash_handoff.py`), and `omarchy.agents` usage/spend telemetry (`sync_usage.py`, `omarchy-agent-usage-plurnk`) |
-| `packaging/` | `omarchy-pkgs` & Arch `PKGBUILD`s (`plurnk` + `plurnk-omarchy`), `Plurnk Term` `.desktop` launcher & `hicolor` icons, `plurnk.socket` scale-to-zero drop-in, `uwsm` `environment.d` template, Hyprland Lua/conf window rules (`plurnk-windowrules.lua`), `omarchy-menu.jsonc` extension, and upstream `omacom/omarchy` patch |
+| `packaging/` | AUR (`packaging/aur/{plurnk-bin,plurnk-omarchy}`) & `omarchy-pkgs` (`packaging/omarchy-pkgs/pkgbuilds/{plurnk,plurnk-omarchy}`) recipes, `Plurnk Term` `.desktop` launcher & `hicolor` icons, `plurnk.socket` scale-to-zero drop-in, `uwsm` `environment.d` template, Hyprland Lua/conf window rules (`plurnk-windowrules.lua`), `omarchy-menu.jsonc` extension, and upstream `omacom/omarchy` patch |
 | `SPEC.md`, `scripts/`, `test/` | Authoritative tagged contract, zero-symlink validators, and hermetic `node:test` verification suite |
 
 ## Quick Start on Omarchy
 
-1. **Install via `pacman` / `omarchy-pkgs`** (or build locally with `makepkg -si` from `packaging/omarchy-pkgs/pkgbuilds/{plurnk,plurnk-omarchy}`):
+1. **Install via AUR (`Install > AUR` / `yay`) or `pacman` / `omarchy-pkgs`** (or build locally with `makepkg -si` from `packaging/aur/{plurnk-bin,plurnk-omarchy}`):
    ```bash
+   # Via AUR (Omarchy Menu -> Install -> AUR, or yay / omarchy-pkg-aur-add):
+   yay -S plurnk-bin plurnk-omarchy
+
+   # Or once curated in [omarchy]:
    omarchy install ai cli plurnk
-   # Or manually once published in [omarchy] / built with makepkg:
-   sudo pacman -S plurnk plurnk-omarchy
    ```
    *(Standalone user-space alternative without `pacman`: `npm install -g --ignore-scripts @plurnk/plurnk @plurnk/plurnk-service`)*
 2. **Configure desktop-wide provider credentials** (`mode 0600` for `uwsm` and `systemd --user`):

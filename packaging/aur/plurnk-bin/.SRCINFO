@@ -1,0 +1,28 @@
+pkgbase = plurnk-bin
+	pkgdesc = Plurnk terminal, web, and ACPv2 agentic coding environment (prebuilt npm release)
+	pkgver = 12.0.0
+	pkgrel = 1
+	url = https://github.com/plurnk/plurnk
+	arch = x86_64
+	arch = aarch64
+	license = MIT
+	license = Apache-2.0
+	makedepends = npm
+	depends = nodejs>=26
+	depends = glibc
+	depends = gcc-libs
+	depends = libxcb
+	optdepends = plurnk-omarchy: Omarchy Quickshell bar widget, theme sync, and local model integration
+	optdepends = git: repository membership and working-tree status
+	optdepends = ripgrep: fast workspace search
+	provides = plurnk=12.0.0
+	provides = plurnk-service
+	conflicts = plurnk
+	conflicts = plurnk-git
+	noextract = plurnk-12.0.0.tgz
+	options = !strip
+	options = !debug
+	source = plurnk-12.0.0.tgz::https://registry.npmjs.org/@plurnk/plurnk/-/plurnk-12.0.0.tgz
+	sha256sums = 57cb328ca88724e694256913ecb8313267b65a95ce6d8ea6e675c746539cd507
+
+pkgname = plurnk-bin
