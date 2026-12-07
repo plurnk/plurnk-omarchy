@@ -222,4 +222,25 @@ describe("plurnk-omarchy lifecycle and launcher CLI ({§packaging-lifecycle}, {�
         assert.match(patch, /\+\+\+ b\/icons\/papercraft\/omarchy-agent-plurnk\.svg\.tpl/);
         assert.match(patch, /\+\+\+ b\/icons\/arcade\/omarchy-agent-plurnk\.svg\.tpl/);
     });
+
+    test("omarchy-pkgs plurnk recipe pins verified SHA-256, nodejs>=26, PLURNK_SERVICE_UPDATEABLE=0, and systemd units ({§packaging-lifecycle})", async () => {
+        const pkgbuild = await readFile(join(REPO_ROOT, "packaging/omarchy-pkgs/pkgbuilds/plurnk/PKGBUILD"), "utf8");
+        assert.match(pkgbuild, /^pkgname=plurnk$/m);
+        assert.match(pkgbuild, /^arch=\('x86_64' 'aarch64'\)$/m);
+        assert.match(pkgbuild, /depends=\('nodejs>=26' 'glibc' 'gcc-libs' 'libxcb'\)/);
+        assert.match(pkgbuild, /provides=\('plurnk-service'\)/);
+        assert.doesNotMatch(pkgbuild, /'SKIP'/);
+        assert.match(pkgbuild, /sha256sums=\('[0-9a-f]{64}'\)/);
+        assert.match(pkgbuild, /PLURNK_SERVICE_UPDATEABLE=/);
+        assert.match(pkgbuild, /\/usr\/lib\/systemd\/user\/plurnk\.socket/);
+        assert.match(pkgbuild, /chown -R root:root "\$\{pkgdir}\/usr"/);
+
+        const meta = JSON.parse(
+            await readFile(join(REPO_ROOT, "packaging/omarchy-pkgs/pkgbuilds/plurnk/.omarchy/package.json"), "utf8"),
+        );
+        assert.equal(meta.source, "local");
+        assert.equal(meta.auto_merge, true);
+        assert.equal(meta.release_ring, "fast");
+        assert.equal(meta.upstream?.watch?.npm, "@plurnk/plurnk");
+    });
 });
