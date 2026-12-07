@@ -197,15 +197,24 @@ describe("Omarchy theme synchronization, WCAG 2.1 AA contrast, and Papercraft ic
             "kitty.conf",
             "vscode.json",
         ]);
-        for (const tplName of ["plurnk-web.css.tpl", "plurnk-term.conf.tpl", "plurnk.svg.tpl"]) {
-            const renderedName = tplName.replace(/\.tpl$/, "");
+        const tplPaths = [
+            "themed/plurnk-web.css.tpl",
+            "themed/plurnk-term.conf.tpl",
+            "themed/plurnk.svg.tpl",
+            "themed/icons/papercraft/omarchy-agent-plurnk.svg.tpl",
+            "themed/icons/papercraft/omarchy-agent-plurnk-logo.svg.tpl",
+            "themed/icons/arcade/plurnk.svg.tpl",
+            "themed/icons/arcade/omarchy-agent-plurnk.svg.tpl",
+            "themed/icons/arcade/omarchy-agent-plurnk-logo.svg.tpl",
+        ];
+        for (const relPath of tplPaths) {
+            const renderedName = relPath.split("/").pop().replace(/\.tpl$/, "");
             assert.equal(deniedNames.has(renderedName), false);
             assert.equal(renderedName.endsWith(".lua"), false);
-            const content = await readFile(join(REPO_ROOT, "themed", tplName), "utf8");
+            const content = await readFile(join(REPO_ROOT, relPath), "utf8");
             assert.doesNotMatch(content, /<script|javascript:|!important/i);
         }
 
-        const svgTpl = await readFile(join(REPO_ROOT, "themed/plurnk.svg.tpl"), "utf8");
         const iconRoles = {
             icon_main: "#7aa2f7",
             icon_main_end: "#9ab8f9",
@@ -216,13 +225,26 @@ describe("Omarchy theme synchronization, WCAG 2.1 AA contrast, and Papercraft ic
             icon_ink: "#16161e",
             icon_shadow: "#0e0e14",
         };
-        let renderedSvg = svgTpl;
-        for (const [k, v] of Object.entries(iconRoles)) {
-            renderedSvg = renderedSvg.replaceAll(`{{ ${k} }}`, v);
+        const svgFiles = [
+            "themed/plurnk.svg.tpl",
+            "themed/icons/papercraft/omarchy-agent-plurnk.svg.tpl",
+            "themed/icons/papercraft/omarchy-agent-plurnk-logo.svg.tpl",
+            "themed/icons/arcade/plurnk.svg.tpl",
+            "themed/icons/arcade/omarchy-agent-plurnk.svg.tpl",
+            "themed/icons/arcade/omarchy-agent-plurnk-logo.svg.tpl",
+            "packaging/icons/hicolor/scalable/apps/plurnk.svg",
+            "packaging/icons/hicolor/scalable/apps/omarchy-agent-plurnk.svg",
+            "packaging/icons/hicolor/scalable/apps/omarchy-agent-plurnk-logo.svg",
+        ];
+        for (const relSvg of svgFiles) {
+            let renderedSvg = await readFile(join(REPO_ROOT, relSvg), "utf8");
+            for (const [k, v] of Object.entries(iconRoles)) {
+                renderedSvg = renderedSvg.replaceAll(`{{ ${k} }}`, v);
+            }
+            assert.doesNotMatch(renderedSvg, /\{\{/, `${relSvg} left unexpanded tokens`);
+            assert.match(renderedSvg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="512" height="512"/);
+            assert.match(renderedSvg, /<\/svg>\s*$/);
         }
-        assert.doesNotMatch(renderedSvg, /\{\{/);
-        assert.match(renderedSvg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="512" height="512"/);
-        assert.match(renderedSvg, /<\/svg>\s*$/);
     });
 
     test("publishes XDG theme.css + conf.d/20-omarchy-theme.conf atomically and reloads only when daemon is running ({§theme-sync})", async () => {

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { chmod, mkdtemp, mkdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { chmod, lstat, mkdtemp, mkdir, readFile, readlink, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, test } from "node:test";
@@ -24,12 +24,22 @@ describe("plurnk-omarchy lifecycle and launcher CLI ({Â§packaging-lifecycle}, {Â
             const home = join(sandbox, "home");
             const configHome = join(home, ".config");
             const dataHome = join(home, ".local/share");
+            const stateHome = join(home, ".local/state");
             const binDir = join(sandbox, "bin");
             const unitDir = join(sandbox, "units");
             await mkdir(binDir, { recursive: true });
             await mkdir(unitDir, { recursive: true });
             await mkdir(configHome, { recursive: true });
             await mkdir(dataHome, { recursive: true });
+            await mkdir(stateHome, { recursive: true });
+
+            // Pre-existing active theme icon symlink in hicolor must NOT be overwritten by fallback seeding.
+            const currentIconsDir = join(stateHome, "omarchy/current/icons");
+            const hicolorAppsDir = join(dataHome, "icons/hicolor/scalable/apps");
+            await mkdir(currentIconsDir, { recursive: true });
+            await mkdir(hicolorAppsDir, { recursive: true });
+            await writeFile(join(currentIconsDir, "plurnk.svg"), "<svg>active-theme</svg>\n");
+            await symlink(join(currentIconsDir, "plurnk.svg"), join(hicolorAppsDir, "plurnk.svg"));
 
             await makeFakeBin(binDir, "plurnk", 'printf "plurnk %s\\n" "$*"');
             await makeFakeBin(binDir, "plurnk-service", 'printf "plurnk-service %s\\n" "$*"');
@@ -46,6 +56,7 @@ describe("plurnk-omarchy lifecycle and launcher CLI ({Â§packaging-lifecycle}, {Â
                 HOME: home,
                 XDG_CONFIG_HOME: configHome,
                 XDG_DATA_HOME: dataHome,
+                XDG_STATE_HOME: stateHome,
                 PLURNK_SERVICE_UNIT_DIR: unitDir,
                 PATH: `${binDir}:${process.env.PATH ?? ""}`,
             };
@@ -88,6 +99,33 @@ describe("plurnk-omarchy lifecycle and launcher CLI ({Â§packaging-lifecycle}, {Â
             const hyprConfPath = join(configHome, "hypr/plurnk-windowrules.conf");
             assert.match(await readFile(hyprConfPath, "utf8"), /tag \+plurnk-agent/);
 
+            // Verify Plurnk Term desktop entry and Papercraft + Arcade + Original fallback icons ({Â§papercraft-icon}).
+            const desktopEntryPath = join(dataHome, "applications/omarchy-agent-plurnk.desktop");
+            const desktopEntry = await readFile(desktopEntryPath, "utf8");
+            assert.match(desktopEntry, /^Name=Plurnk Term$/m);
+            assert.match(desktopEntry, /^Comment=Start Plurnk Term$/m);
+            assert.match(desktopEntry, /^Exec=plurnk-omarchy launch --app-id=org\.omarchy\.plurnk$/m);
+            assert.match(desktopEntry, /^Icon=omarchy-agent-plurnk$/m);
+            assert.match(desktopEntry, /^X-Omarchy-Titlebar-Icon=omarchy-agent-plurnk-logo$/m);
+            assert.match(desktopEntry, /^StartupWMClass=org\.omarchy\.plurnk$/m);
+            assert.match(desktopEntry, /^X-Omarchy-Dock-Click=new$/m);
+
+            for (const setName of ["papercraft", "arcade"]) {
+                for (const iconTpl of ["plurnk.svg.tpl", "omarchy-agent-plurnk.svg.tpl", "omarchy-agent-plurnk-logo.svg.tpl"]) {
+                    assert.equal(existsSync(join(configHome, "omarchy/icons", setName, iconTpl)), true, `${setName}/${iconTpl}`);
+                }
+            }
+            // Active theme link for plurnk.svg was preserved, while omarchy-agent-plurnk*.svg linked to fallback tiles.
+            assert.equal(await readlink(join(hicolorAppsDir, "plurnk.svg")), join(currentIconsDir, "plurnk.svg"));
+            assert.equal(
+                await readlink(join(hicolorAppsDir, "omarchy-agent-plurnk.svg")),
+                join(stateHome, "omarchy/agent-local/icons/omarchy-agent-plurnk.svg"),
+            );
+            assert.equal(
+                await readlink(join(hicolorAppsDir, "omarchy-agent-plurnk-logo.svg")),
+                join(stateHome, "omarchy/agent-local/icons/omarchy-agent-plurnk-logo.svg"),
+            );
+
             // Verify installed plugin copy passes full plugin validation with zero symlinks.
             const pluginDir = join(configHome, "omarchy/plugins/plurnk.omarchy");
             assert.deepEqual(await validatePluginFolder(pluginDir), []);
@@ -110,6 +148,9 @@ describe("plurnk-omarchy lifecycle and launcher CLI ({Â§packaging-lifecycle}, {Â
             assert.equal(existsSync(confdPath), false);
             assert.equal(existsSync(hyprLuaPath), false);
             assert.equal(existsSync(hyprConfPath), false);
+            assert.equal(existsSync(desktopEntryPath), false);
+            assert.equal((await lstat(join(hicolorAppsDir, "omarchy-agent-plurnk.svg")).catch(() => null)), null);
+            assert.equal(existsSync(join(stateHome, "omarchy/agent-local/icons/omarchy-agent-plurnk.svg")), false);
             assert.match(await readFile(menuPath, "utf8"), /KeepMe/);
         } finally {
             await rm(sandbox, { recursive: true, force: true });
