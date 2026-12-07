@@ -10,7 +10,7 @@ daemon (`:1066` `/acp`, `/notifications?passive=1`, `/health`), CLI (`plurnk`,
 | Path | Purpose |
 |---|---|
 | `manifest.json`, `quickshell/` | First-class `omarchy-shell` Quickshell plugin (`plurnk.omarchy`: bar widget, `202` proposal review panel, and headless OS agent service) |
-| `bin/plurnk-omarchy` | Non-destructive lifecycle CLI (`install`, `uninstall`, `status`, `validate`, `launch`, `prompt`, `web`, `ask`, `settle`, `cancel`) |
+| `bin/plurnk-omarchy` | Non-destructive lifecycle CLI (`install`, `uninstall`, `status`, `validate`, `launch`, `prompt`, `web`, `theme sync`, `ask`, `settle`, `cancel`) |
 | `themed/`, `hooks/` | Omarchy `colors.toml` / `.svg.tpl` templates and `theme-set.d` live-reload hooks |
 | `skills/` | Omarchy `SKILL.md` conformance and crash-diagnosis workflow helpers |
 | `packaging/` | Arch/AUR `PKGBUILD`, `plurnk.socket` scale-to-zero drop-in, `uwsm` `environment.d` template, Hyprland window rules, `omarchy-menu.jsonc` extension, and upstream `omacom/omarchy` patch |

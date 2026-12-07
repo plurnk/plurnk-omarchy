@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# {§boundary} {§packaging-lifecycle} {§agent-launcher} {§headless-service}
+# {§boundary} {§packaging-lifecycle} {§agent-launcher} {§headless-service} {§theme-sync} {§papercraft-icon}
 # Standalone Omarchy lifecycle, packaging, and launcher integration CLI for Plurnk.
 
 set -euo pipefail
@@ -38,6 +38,8 @@ Commands:
       Launch Plurnk seeded with an initial prompt.
   web [--browser] [--app-id <id>] [--workspace <name>] [--session <name>]
       Open Plurnk Web standalone app window (or browser tab with --browser).
+  theme sync [--colors-file <path>] [--radius <px>] [--no-reload] [--force] [--audit-json]
+      Synthesize WCAG AA Plurnk Web theme.css + PLURNK_WEB_THEME_COLOR from Omarchy colors.toml.
   ask [--url <url>] [--mode read-only|review] [--cwd <dir>] [--workspace <name>] [--session <name>] <prompt>
       Dispatch a headless read-only or proposal-gated query over /acp.
   settle [--url <url>] --workspace <id|name> --session <name> --decision <accept|reject|cancel> [--coordinate <coord>]
@@ -198,6 +200,18 @@ EOF
     write_managed_file 0600 "$CONFIG_HOME/plurnk/conf.d/10-omarchy-desktop.conf" "$confd_content" "$dry_run" "$force"
     write_managed_file 0600 "$CONFIG_HOME/environment.d/50-plurnk-omarchy.conf" "$envd_content" "$dry_run" "$force"
     write_managed_file 0644 "$CONFIG_HOME/hypr/plurnk-windowrules.conf" "$hypr_content" "$dry_run" "$force"
+    write_managed_file 0644 "$CONFIG_HOME/omarchy/themed/plurnk-web.css.tpl" "$(cat "$REPO_ROOT/themed/plurnk-web.css.tpl")" "$dry_run" "$force"
+    write_managed_file 0644 "$CONFIG_HOME/omarchy/themed/plurnk-term.conf.tpl" "$(cat "$REPO_ROOT/themed/plurnk-term.conf.tpl")" "$dry_run" "$force"
+    write_managed_file 0644 "$CONFIG_HOME/omarchy/icons/papercraft/plurnk.svg.tpl" "$(cat "$REPO_ROOT/themed/plurnk.svg.tpl")" "$dry_run" "$force"
+    write_managed_file 0755 "$CONFIG_HOME/omarchy/hooks/theme-set.d/50-plurnk-omarchy.sh" "$(cat "$REPO_ROOT/hooks/theme-set.d/50-plurnk-omarchy.sh")" "$dry_run" "$force"
+
+    local state_home="${XDG_STATE_HOME:-$HOME/.local/state}"
+    if [[ $dry_run != "true" && -f "$state_home/omarchy/current/theme/colors.toml" ]]; then
+        PATH="$(augmented_path)" python3 "$REPO_ROOT/themed/sync_theme.py" --no-reload || true
+        if command -v omarchy-theme-set-icons >/dev/null 2>&1; then
+            omarchy-theme-set-icons >/dev/null 2>&1 || true
+        fi
+    fi
 
     local plugin_dest="$CONFIG_HOME/omarchy/plugins/$PLUGIN_ID"
     if [[ $dry_run == "true" ]]; then
@@ -265,8 +279,14 @@ cmd_uninstall() {
     remove_managed_file "$systemd_dir/plurnk.socket" "$dry_run"
     remove_managed_file "$systemd_dir/plurnk.service" "$dry_run"
     remove_managed_file "$CONFIG_HOME/plurnk/conf.d/10-omarchy-desktop.conf" "$dry_run"
+    remove_managed_file "$CONFIG_HOME/plurnk/conf.d/20-omarchy-theme.conf" "$dry_run"
+    remove_managed_file "$CONFIG_HOME/plurnk/theme.css" "$dry_run"
     remove_managed_file "$CONFIG_HOME/environment.d/50-plurnk-omarchy.conf" "$dry_run"
     remove_managed_file "$CONFIG_HOME/hypr/plurnk-windowrules.conf" "$dry_run"
+    remove_managed_file "$CONFIG_HOME/omarchy/themed/plurnk-web.css.tpl" "$dry_run"
+    remove_managed_file "$CONFIG_HOME/omarchy/themed/plurnk-term.conf.tpl" "$dry_run"
+    remove_managed_file "$CONFIG_HOME/omarchy/icons/papercraft/plurnk.svg.tpl" "$dry_run"
+    remove_managed_file "$CONFIG_HOME/omarchy/hooks/theme-set.d/50-plurnk-omarchy.sh" "$dry_run"
 
     local plugin_dest="$CONFIG_HOME/omarchy/plugins/$PLUGIN_ID"
     if [[ -d $plugin_dest && -f "$plugin_dest/.plurnk-omarchy-managed" ]]; then
@@ -432,6 +452,15 @@ cmd_web() {
     fi
 }
 
+cmd_theme() {
+    local action="${1:-sync}"
+    if [[ $action == "sync" ]]; then
+        shift || true
+        PATH="$(augmented_path)" exec python3 "$REPO_ROOT/themed/sync_theme.py" "$@"
+    fi
+    fail "unknown theme subcommand: $action (expected: sync)"
+}
+
 subcmd="${1:-}"
 [[ -n $subcmd ]] || { usage; exit 1; }
 shift
@@ -444,6 +473,7 @@ case "$subcmd" in
     launch) cmd_launch "$@" ;;
     prompt) cmd_prompt "$@" ;;
     web) cmd_web "$@" ;;
+    theme) cmd_theme "$@" ;;
     ask|settle|cancel)
         url_args=()
         if [[ ${1:-} == "--url" ]]; then

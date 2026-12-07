@@ -76,3 +76,19 @@ Standalone Omarchy Linux integration for Plurnk (`@plurnk/plurnk-service`, `@plu
 | Quickshell `ShellIpc` & CLI seam | `Service.qml` registers `ShellIpc { target: "plurnk.omarchy" }` exposing `status()`, `proposals()`, `settle(payloadJson)`, `cancel(payloadJson)`, `ask(payloadJson)`, `wake()`, and `refresh()`, mirrored on the command line via `plurnk-omarchy ask`, `plurnk-omarchy settle`, and `plurnk-omarchy cancel`. |
 | Consent-preserving `ask` modes | Headless queries run over `/acp` without exposing provider API keys to callers: `mode: "read-only"` (default) auto-rejects any `session/request_permission` gate and returns `{ ok, sessionId, reply, rejectedProposals }`; `mode: "review"` admits the prompt under `_meta.plurnk.proposalPolicy: "review"` so proposed edits queue safely in the `plurnk.omarchy` proposal panel for human confirmation. |
 
+## §theme-sync 9. Live Theme, Hyprland Rounding, and Terminal Palette Synchronization
+
+`plurnk-omarchy` synchronizes Omarchy's active `colors.toml` and live Hyprland rounding across Plurnk Web and Plurnk Term without executable theme payloads or daemon restarts.
+
+| Surface | Contract |
+|---|---|
+| `INSTALLED_THEME_DENIED`-safe templates | `themed/plurnk-web.css.tpl` and `themed/plurnk-term.conf.tpl` contain pure CSS / color tokens only (zero Lua, scripts, terminal command overrides, or `!important`), installed by `bin/plurnk-omarchy install` into `$XDG_CONFIG_HOME/omarchy/themed/`. Plurnk Term (`@plurnk/plurnk` 16-color ANSI SGR + `OSC 11` ground detection) retints live automatically when Omarchy updates terminal `OSC 4` / `10` / `11` slots. |
+| OTM 5-S cascade, WCAG AA & Hyprland rounding | `themed/sync_theme.py` (`plurnk-omarchy theme sync`) parses `$XDG_STATE_HOME/omarchy/current/theme/colors.toml` (or `--colors-file`), queries `hyprctl -j getoption decoration:rounding` (`--radius` override, `8px` default), locks single-polarity `:root, [data-theme="light"], [data-theme="dark"] { color-scheme: <mode>; }` (preventing `<html>`/`<body>` split-brain), sets `--omarchy-radius` and `--otm-border-radius` (collapsing stadium pills cleanly at `0px` via `calc(var(--otm-border-radius) * 999)` without `!important`), and tunes OKLCH lightness (`L`) across the 23 irreducible `--otm-*` and `--plurnk-*` tokens so every foreground/muted/heading/button/diff/semantic contrast pair achieves WCAG 2.1 AA (`>= 4.5:1`) in both dark and light themes. |
+| Atomic XDG publication & hibernation-safe reload | `hooks/theme-set.d/50-plurnk-omarchy.sh` serializes on `${XDG_RUNTIME_DIR:-/tmp}/omarchy-theme-set.lock`, atomically publishes `$XDG_CONFIG_HOME/plurnk/theme.css` (`0644`) and `$XDG_CONFIG_HOME/plurnk/conf.d/20-omarchy-theme.conf` (`0600`, `PLURNK_WEB_THEME_COLOR`), and triggers `plurnk-service reload` (`SIGHUP` -> Watch `config/changed` live `<link>` swap) **only** when `$XDG_DATA_HOME/plurnk/plurnk.db.lock` holds a live PID, leaving hibernated `plurnk.socket` daemons asleep. |
+
+## §papercraft-icon 10. Papercraft Themed Launcher Icon (`themed/plurnk.svg.tpl`)
+
+| Surface | Contract |
+|---|---|
+| *Papercraft* user-set overlay | `bin/plurnk-omarchy install` installs `themed/plurnk.svg.tpl` into `$XDG_CONFIG_HOME/omarchy/icons/papercraft/plurnk.svg.tpl` (matching `Icon=plurnk` in `plurnk.desktop`). `omarchy-theme-set-icons` renders `{{ icon_main }}`, `{{ icon_main_end }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}`, and `{{ icon_shadow }}` from `omarchy-theme-icon-palette` into `$XDG_STATE_HOME/omarchy/current/icons/plurnk.svg` and links `$XDG_DATA_HOME/icons/hicolor/scalable/apps/plurnk.svg` on every theme or icon-set switch. |
+

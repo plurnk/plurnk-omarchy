@@ -14,12 +14,12 @@ shell_files=(
     .githooks/commit-msg
     .githooks/pre-push
 )
-for f in hooks/*; do
-    [[ -f $f && $f != *.md ]] && shell_files+=("$f")
+for f in hooks/* hooks/*.d/* skills/*; do
+    [[ -f $f && $f != *.md && $f != *.py ]] && shell_files+=("$f")
 done
 shellcheck -x "${shell_files[@]}"
 
-for py in quickshell/*.py; do
+for py in quickshell/*.py themed/*.py skills/*.py; do
     [[ -f $py ]] || continue
     python3 -m py_compile "$py"
     rm -rf "$(dirname "$py")/__pycache__"
