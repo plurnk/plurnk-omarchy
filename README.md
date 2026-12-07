@@ -19,11 +19,14 @@ daemon (`:1066` `/acp`, `/notifications?passive=1`, `/health`), CLI (`plurnk`,
 
 ## Quick Start on Omarchy
 
-1. **Install via `pacman`** (prebuilt signed packages for `x86_64`, `aarch64`, `riscv64`, and `loong64`, or build locally with `makepkg -si` from `packaging/aur/{plurnk-bin,plurnk-omarchy}`):
+1. **Install via `pacman`** (prebuilt packages for `x86_64`, `aarch64`, `riscv64`, and `loong64`, or build locally with `makepkg -si` from `packaging/aur/{plurnk-bin,plurnk-omarchy}`):
    ```bash
-   sudo pacman -U \
-     "https://github.com/plurnk/plurnk-omarchy/releases/download/v0.1.3/plurnk-bin-12.0.0-1-$(uname -m).pkg.tar.zst" \
-     "https://github.com/plurnk/plurnk-omarchy/releases/download/v0.1.3/plurnk-omarchy-0.1.3-1-any.pkg.tar.zst"
+   (
+     tmp=$(mktemp -d) && trap 'rm -rf "$tmp"' EXIT && cd "$tmp" &&
+     curl -fsSLO "https://github.com/plurnk/plurnk-omarchy/releases/download/v0.1.3/plurnk-bin-12.0.0-1-$(uname -m).pkg.tar.zst" \
+          -fsSLO "https://github.com/plurnk/plurnk-omarchy/releases/download/v0.1.3/plurnk-omarchy-0.1.3-1-any.pkg.tar.zst" &&
+     sudo pacman -U "./plurnk-bin-12.0.0-1-$(uname -m).pkg.tar.zst" "./plurnk-omarchy-0.1.3-1-any.pkg.tar.zst"
+   )
 
    # Or once curated in [omarchy]:
    omarchy install ai cli plurnk
