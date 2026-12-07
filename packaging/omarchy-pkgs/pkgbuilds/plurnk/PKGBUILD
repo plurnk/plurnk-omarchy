@@ -25,15 +25,20 @@ sha256sums=('57cb328ca88724e694256913ecb8313267b65a95ce6d8ea6e675c746539cd507')
 noextract=("plurnk-${pkgver}.tgz")
 
 package() {
-  local _arch=x64
-  if [[ $CARCH == "aarch64" ]]; then
-    _arch=arm64
-  fi
+  local _arch
+  case "$CARCH" in
+    x86_64) _arch=x64 ;;
+    aarch64) _arch=arm64 ;;
+    riscv64) _arch=riscv64 ;;
+    loong64) _arch=loong64 ;;
+    *) _arch="$CARCH" ;;
+  esac
 
   # Install outside /usr/lib/node_modules so package-managed files stay isolated
   # from user npm state while --prefer-dedupe collapses shared @plurnk/* deps.
   local _root="${pkgdir}/usr/lib/plurnk"
   npm install --global --ignore-scripts --omit=dev --prefer-dedupe --no-audit --no-fund \
+    --os=linux --cpu="${_arch}" --libc=glibc \
     --cache "${srcdir}/npm-cache" --prefix "${_root}" "${srcdir}/plurnk-${pkgver}.tgz"
   rm -rf "${_root:?}/bin" "${_root:?}/etc"
 

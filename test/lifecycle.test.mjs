@@ -233,6 +233,7 @@ describe("plurnk-omarchy lifecycle and launcher CLI ({Â§packaging-lifecycle}, {Â
         assert.match(pkgbuild, /conflicts=\('plurnk-bin' 'plurnk-git'\)/);
         assert.doesNotMatch(pkgbuild, /'SKIP'/);
         assert.match(pkgbuild, /sha256sums=\('57cb328ca88724e694256913ecb8313267b65a95ce6d8ea6e675c746539cd507'\)/);
+        assert.match(pkgbuild, /--os=linux --cpu="\$\{_arch}" --libc=glibc/);
         assert.match(pkgbuild, /PLURNK_SERVICE_UPDATEABLE=/);
         assert.match(pkgbuild, /\/usr\/share\/icons\/hicolor\/symbolic\/apps\/plurnk-symbolic\.svg/);
         assert.match(pkgbuild, /\/usr\/lib\/systemd\/user\/plurnk\.socket/);
@@ -243,6 +244,8 @@ describe("plurnk-omarchy lifecycle and launcher CLI ({Â§packaging-lifecycle}, {Â
         const aurBinSrcinfo = await readFile(join(REPO_ROOT, "packaging/aur/plurnk-bin/.SRCINFO"), "utf8");
         assert.match(aurBin, /^# Maintainer: Matt Parrott <wikitopian@pm\.me>$/m);
         assert.match(aurBin, /^pkgname=plurnk-bin$/m);
+        assert.match(aurBin, /^arch=\('x86_64' 'aarch64' 'riscv64' 'loong64'\)$/m);
+        assert.match(aurBin, /--os=linux --cpu="\$\{_arch}" --libc=glibc/);
         assert.match(aurBin, /^pkgver=12\.0\.0$/m);
         assert.match(aurBin, /provides=\("plurnk=\$\{pkgver}" 'plurnk-service'\)/);
         assert.match(aurBin, /conflicts=\('plurnk' 'plurnk-git'\)/);
@@ -281,11 +284,11 @@ describe("plurnk-omarchy lifecycle and launcher CLI ({Â§packaging-lifecycle}, {Â
         const aurOmarchySrcinfo = await readFile(join(REPO_ROOT, "packaging/aur/plurnk-omarchy/.SRCINFO"), "utf8");
         assert.match(aurOmarchy, /^# Maintainer: Matt Parrott <wikitopian@pm\.me>$/m);
         assert.match(aurOmarchy, /^pkgname=plurnk-omarchy$/m);
-        assert.match(aurOmarchy, /^pkgver=0\.1\.2$/m);
+        assert.match(aurOmarchy, /^pkgver=0\.1\.3$/m);
         assert.match(aurOmarchy, /checkdepends=\('nodejs>=26' 'shellcheck'\)/);
         assert.match(aurOmarchy, /source=\("git\+https:\/\/github\.com\/plurnk\/plurnk-omarchy\.git#tag=v\$\{pkgver}"\)/);
         assert.match(aurOmarchySrcinfo, /pkgbase = plurnk-omarchy/);
-        assert.match(aurOmarchySrcinfo, /pkgver = 0\.1\.2/);
+        assert.match(aurOmarchySrcinfo, /pkgver = 0\.1\.3/);
 
         const sandbox = await mkdtemp(join(tmpdir(), "plurnk-omarchy-pkg-validate-"));
         try {
