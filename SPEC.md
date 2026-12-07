@@ -74,7 +74,7 @@ Standalone Omarchy Linux integration for Plurnk (`@plurnk/plurnk-service`, `@plu
 | Surface | Contract |
 |---|---|
 | Quickshell `ShellIpc` & CLI seam | `Service.qml` registers `ShellIpc { target: "plurnk.omarchy" }` exposing `status()`, `proposals()`, `settle(payloadJson)`, `cancel(payloadJson)`, `ask(payloadJson)`, `wake()`, and `refresh()`, mirrored on the command line via `plurnk-omarchy ask`, `plurnk-omarchy settle`, and `plurnk-omarchy cancel`. |
-| Consent-preserving `ask` modes | Headless queries run over `/acp` without exposing provider API keys to callers: `mode: "read-only"` (default) auto-rejects any `session/request_permission` gate and returns `{ ok, sessionId, reply, rejectedProposals }`; `mode: "review"` admits the prompt under `_meta.plurnk.proposalPolicy: "review"` so proposed edits queue safely in the `plurnk.omarchy` proposal panel for human confirmation. |
+| Consent-preserving `ask` modes | Headless queries attach or create their target workspace/session via ACPv2 `session/new` (`_meta.plurnk.create: true`) without exposing provider API keys to callers, then await `session/update` `state_update` transitions after `session/prompt` admission: `mode: "read-only"` (default) auto-rejects any `session/request_permission` gate until `state: "idle"` and returns `{ ok, sessionId, reply, rejectedProposals }`; `mode: "review"` admits the prompt under `_meta.plurnk.proposalPolicy: "review"` (`control: false`, `interactive: false`) and returns on `state: "requires_action"` or `state: "idle"` so proposed edits queue safely in the `plurnk.omarchy` proposal panel for human confirmation. |
 
 ## §theme-sync 9. Live Theme, Hyprland Rounding, and Terminal Palette Synchronization
 

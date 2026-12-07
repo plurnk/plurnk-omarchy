@@ -266,6 +266,22 @@ describe("quickshell Watch SSE bridge, 202 proposal settlement, and headless ser
                     }
                     const sid = msg.params.sessionId;
                     if (msg.params._meta?.plurnk?.control) {
+                        // Dispatch two gates before resume-1 returns to verify exact coordinate selection.
+                        socket.write(
+                            encodeWsText({
+                                jsonrpc: "2.0",
+                                id: "perm-other",
+                                method: "session/request_permission",
+                                params: {
+                                    sessionId: sid,
+                                    options: [
+                                        { optionId: "accept", kind: "allow_once", name: "Accept" },
+                                        { optionId: "reject", kind: "reject_once", name: "Reject" },
+                                    ],
+                                    _meta: { plurnk: { proposal: { coordinate: "1/1/9" } } },
+                                },
+                            }),
+                        );
                         socket.write(
                             encodeWsText({
                                 jsonrpc: "2.0",
@@ -282,7 +298,8 @@ describe("quickshell Watch SSE bridge, 202 proposal settlement, and headless ser
                             }),
                         );
                     }
-                    socket.write(encodeWsText({ jsonrpc: "2.0", id: msg.id, result: { sessionId: sid, configOptions: [] } }));
+                    // ACPv2 ResumeSessionResponse intentionally omits top-level sessionId.
+                    socket.write(encodeWsText({ jsonrpc: "2.0", id: msg.id, result: { configOptions: [], availableCommands: [] } }));
                     return;
                 }
                 if (msg.method === "session/cancel") {
@@ -295,39 +312,84 @@ describe("quickshell Watch SSE bridge, 202 proposal settlement, and headless ser
                         socket.write(encodeWsText({ jsonrpc: "2.0", id: msg.id, error: { code: -32602, message: "missing params.cwd" } }));
                         return;
                     }
-                    socket.write(encodeWsText({ jsonrpc: "2.0", id: msg.id, result: { sessionId: "1#headless1" } }));
+                    const pmeta = msg.params._meta?.plurnk ?? {};
+                    assert.equal(pmeta.create, true);
+                    const wsPart = pmeta.workspaceId ?? pmeta.workspace ?? "1";
+                    const sessPart = pmeta.sessionName ?? "headless1";
+                    socket.write(encodeWsText({ jsonrpc: "2.0", id: msg.id, result: { sessionId: `${wsPart}#${sessPart}` } }));
                     return;
                 }
                 if (msg.method === "session/prompt") {
-                    if (msg.params.prompt[0]?.text === "park-for-review") {
-                        socket.write(
-                            encodeWsText({
-                                jsonrpc: "2.0",
-                                method: "session/update",
-                                params: {
-                                    sessionId: msg.params.sessionId,
-                                    update: { sessionUpdate: "state_update", state: "requires_action", background: [] },
-                                },
-                            }),
-                        );
-                        return;
-                    }
-                    // Simulate model attempting a gated edit during a read-only plugin query.
+                    const sid = msg.params.sessionId;
+                    assert.ok(typeof sid === "string" && sid.includes("#"), "session/prompt requires non-empty canonical sessionId");
+                    // Real ACPv2 admits prompt-1 with { messageId } immediately while loop runs asynchronously.
                     socket.write(
                         encodeWsText({
                             jsonrpc: "2.0",
-                            id: "perm-ro",
-                            method: "session/request_permission",
+                            method: "session/update",
                             params: {
-                                sessionId: msg.params.sessionId,
-                                options: [
-                                    { optionId: "accept", kind: "allow_once", name: "Accept" },
-                                    { optionId: "reject", kind: "reject_once", name: "Reject" },
-                                ],
-                                _meta: { plurnk: { proposal: { coordinate: "1/1/1" } } },
+                                sessionId: sid,
+                                update: { sessionUpdate: "state_update", state: "running" },
                             },
                         }),
                     );
+                    socket.write(
+                        encodeWsText({
+                            jsonrpc: "2.0",
+                            id: msg.id,
+                            result: { messageId: "msg-admitted-1" },
+                        }),
+                    );
+                    if (msg.params.prompt[0]?.text === "park-for-review") {
+                        setTimeout(() => {
+                            socket.write(
+                                encodeWsText({
+                                    jsonrpc: "2.0",
+                                    method: "session/update",
+                                    params: {
+                                        sessionId: sid,
+                                        update: {
+                                            sessionUpdate: "agent_message_chunk",
+                                            content: { type: "text", text: "Staging Hyprland binding diff." },
+                                        },
+                                    },
+                                }),
+                            );
+                            socket.write(
+                                encodeWsText({
+                                    jsonrpc: "2.0",
+                                    method: "session/update",
+                                    params: {
+                                        sessionId: sid,
+                                        update: { sessionUpdate: "state_update", state: "requires_action", background: [] },
+                                    },
+                                }),
+                            );
+                        }, 20);
+                        return;
+                    }
+                    // Simulate model attempting a gated edit during a read-only plugin query.
+                    setTimeout(() => {
+                        socket.write(
+                            encodeWsText({
+                                jsonrpc: "2.0",
+                                id: "perm-ro",
+                                method: "session/request_permission",
+                                params: {
+                                    sessionId: sid,
+                                    options: [
+                                        { optionId: "accept", kind: "allow_once", name: "Accept" },
+                                        { optionId: "reject", kind: "reject_once", name: "Reject" },
+                                    ],
+                                    _meta: { plurnk: { proposal: { coordinate: "1/1/1" } } },
+                                },
+                            }),
+                        );
+                    }, 20);
+                    return;
+                }
+                if (msg.id === "perm-other") {
+                    recordedOutcomes.push({ wrongGate: true, outcome: msg.result.outcome });
                     return;
                 }
                 if (msg.id === "perm-99") {
@@ -341,7 +403,7 @@ describe("quickshell Watch SSE bridge, 202 proposal settlement, and headless ser
                             jsonrpc: "2.0",
                             method: "session/update",
                             params: {
-                                sessionId: "1#headless1",
+                                sessionId: "Work#ro-check",
                                 update: {
                                     sessionUpdate: "agent_message_chunk",
                                     content: { type: "text", text: "Read-only summary after rejecting mutation." },
@@ -352,8 +414,15 @@ describe("quickshell Watch SSE bridge, 202 proposal settlement, and headless ser
                     socket.write(
                         encodeWsText({
                             jsonrpc: "2.0",
-                            id: "prompt-1",
-                            result: { stopReason: "end_turn" },
+                            method: "session/update",
+                            params: {
+                                sessionId: "Work#ro-check",
+                                update: {
+                                    sessionUpdate: "state_update",
+                                    state: "idle",
+                                    stopReason: "end_turn",
+                                },
+                            },
                         }),
                     );
                 }
@@ -391,18 +460,47 @@ describe("quickshell Watch SSE bridge, 202 proposal settlement, and headless ser
             assert.deepEqual(cancelledSessions, ["1#main"]);
 
             const askRo = JSON.parse(
-                (await execFileAsync(CLI, ["ask", "--url", url, "--mode", "read-only", "Inspect active layout"])).stdout,
+                (
+                    await execFileAsync(CLI, [
+                        "ask",
+                        "--url",
+                        url,
+                        "--mode",
+                        "read-only",
+                        "--workspace",
+                        "Work",
+                        "--session",
+                        "ro-check",
+                        "Inspect active layout",
+                    ])
+                ).stdout,
             );
             assert.equal(askRo.ok, true);
+            assert.equal(askRo.sessionId, "Work#ro-check");
             assert.equal(askRo.reply, "Read-only summary after rejecting mutation.");
             assert.deepEqual(askRo.rejectedProposals, ["1/1/1"]);
             assert.deepEqual(recordedOutcomes[1], { outcome: "selected", optionId: "reject" });
 
             const askReview = JSON.parse(
-                (await execFileAsync(CLI, ["ask", "--url", url, "--mode", "review", "park-for-review"])).stdout,
+                (
+                    await execFileAsync(CLI, [
+                        "ask",
+                        "--url",
+                        url,
+                        "--mode",
+                        "review",
+                        "--workspace",
+                        "Work",
+                        "--session",
+                        "omarchy-setup",
+                        "park-for-review",
+                    ])
+                ).stdout,
             );
             assert.equal(askReview.ok, true);
+            assert.equal(askReview.sessionId, "Work#omarchy-setup");
             assert.equal(askReview.status, "requires_action");
+            assert.equal(askReview.reply, "Staging Hyprland binding diff.");
         } finally {
             await new Promise((resolve) => server.close(resolve));
         }
