@@ -82,6 +82,12 @@ describe("plurnk-omarchy lifecycle and launcher CLI ({Â§packaging-lifecycle}, {Â
                 /PLURNK_SERVICE_EXEC_ENV_INCLUDE=OMARCHY_PATH,WAYLAND_DISPLAY/,
             );
 
+            // Verify Hyprland Lua and legacy .conf window rules are installed cleanly.
+            const hyprLuaPath = join(configHome, "hypr/plurnk-windowrules.lua");
+            assert.match(await readFile(hyprLuaPath, "utf8"), /o\.window\("org\\\\\.omarchy\\\\\.plurnk"/);
+            const hyprConfPath = join(configHome, "hypr/plurnk-windowrules.conf");
+            assert.match(await readFile(hyprConfPath, "utf8"), /tag \+plurnk-agent/);
+
             // Verify installed plugin copy passes full plugin validation with zero symlinks.
             const pluginDir = join(configHome, "omarchy/plugins/plurnk.omarchy");
             assert.deepEqual(await validatePluginFolder(pluginDir), []);
@@ -102,6 +108,8 @@ describe("plurnk-omarchy lifecycle and launcher CLI ({Â§packaging-lifecycle}, {Â
             assert.equal(existsSync(pluginDir), false);
             assert.equal(existsSync(envdPath), false);
             assert.equal(existsSync(confdPath), false);
+            assert.equal(existsSync(hyprLuaPath), false);
+            assert.equal(existsSync(hyprConfPath), false);
             assert.match(await readFile(menuPath, "utf8"), /KeepMe/);
         } finally {
             await rm(sandbox, { recursive: true, force: true });
