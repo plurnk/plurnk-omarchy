@@ -88,10 +88,9 @@ describe("plurnk-omarchy lifecycle and launcher CLI ({Â§packaging-lifecycle}, {Â
             const confdPath = join(configHome, "plurnk/conf.d/10-omarchy-desktop.conf");
             const confdStat = await stat(confdPath);
             assert.equal(confdStat.mode & 0o777, 0o600);
-            assert.match(
-                await readFile(confdPath, "utf8"),
-                /PLURNK_SERVICE_EXEC_ENV_INCLUDE=OMARCHY_PATH,WAYLAND_DISPLAY/,
-            );
+            const confdText = await readFile(confdPath, "utf8");
+            assert.match(confdText, /PLURNK_SERVICE_HOST_EFFECT_BURST_MAX=25/);
+            assert.match(confdText, /PLURNK_SERVICE_EXEC_ENV_INCLUDE=OMARCHY_PATH,WAYLAND_DISPLAY/);
 
             // Verify Hyprland Lua and legacy .conf window rules are installed cleanly.
             const hyprLuaPath = join(configHome, "hypr/plurnk-windowrules.lua");
@@ -183,6 +182,13 @@ describe("plurnk-omarchy lifecycle and launcher CLI ({Â§packaging-lifecycle}, {Â
             assert.match(tuiOut, new RegExp(`tui cwd=${workDir}`));
             assert.match(tuiOut, /--app-id=org\.omarchy\.plurnk .*plurnk --session dev1/);
 
+            const continueOut = execFileSync(CLI, ["launch", "--continue"], {
+                cwd: home,
+                env,
+                encoding: "utf8",
+            });
+            assert.match(continueOut, /--app-id=org\.omarchy\.plurnk .*plurnk --session session1/);
+
             const inlineOut = execFileSync(CLI, ["launch", "--inline", "--", "--workspace", "demo"], {
                 cwd: home,
                 env,
@@ -199,5 +205,21 @@ describe("plurnk-omarchy lifecycle and launcher CLI ({Â§packaging-lifecycle}, {Â
         } finally {
             await rm(sandbox, { recursive: true, force: true });
         }
+    });
+
+    test("upstream omacom-omarchy-agent.patch guards pi overlay, uses --model/--yolo, and ships Plurnk Term assets ({Â§agent-launcher})", async () => {
+        const patch = await readFile(join(REPO_ROOT, "packaging/upstream/omacom-omarchy-agent.patch"), "utf8");
+        assert.match(patch, /\+elif \[\[ \$use_local == "true" && \$agent != "plurnk" \]\]; then/);
+        assert.match(patch, /\+if \[\[ \$use_local == "true" && \$agent == "pi" \]\]; then/);
+        assert.match(patch, /\+  plurnk_args=\(--yolo\)/);
+        assert.match(patch, /\+      plurnk_args\+=\(--model "omarchy-local\/\$local_model"\)/);
+        assert.match(patch, /\+      plurnk_args\+=\(--model "omarchy-peer-\$\{local_model%%\/\*}\/\$\{local_model#\*\/}"\)/);
+        assert.doesNotMatch(patch, /command\+=\(-m /);
+        assert.match(patch, /\+    elif \[\[ \$continue_last == "true" \]\]; then\n\+      command\+=\(--session session1\)/);
+        assert.match(patch, /\+\+\+ b\/bin\/omarchy-agent-resume/);
+        assert.match(patch, /\+\+\+ b\/bin\/omarchy-install-ai-cli-plurnk/);
+        assert.match(patch, /\+Name=Plurnk Term/);
+        assert.match(patch, /\+\+\+ b\/icons\/papercraft\/omarchy-agent-plurnk\.svg\.tpl/);
+        assert.match(patch, /\+\+\+ b\/icons\/arcade\/omarchy-agent-plurnk\.svg\.tpl/);
     });
 });

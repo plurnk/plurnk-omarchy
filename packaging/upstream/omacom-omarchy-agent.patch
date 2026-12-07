@@ -1,19 +1,12 @@
 # {§agent-launcher} Reference upstream patch for omacom/omarchy adding `plurnk`
-# to the closed `case` dispatch tables in `bin/omarchy-default-agent`,
-# `bin/omarchy-agent`, `bin/omarchy-agent-instructions`, and `bin/omarchy-install-ai-cli`.
---- a/bin/omarchy-default-agent
-+++ b/bin/omarchy-default-agent
-@@ -65,6 +65,7 @@
- kilo | kilocode | kilo-code) agent="kilo"; name="Kilo" ;;
- devin | devin-cli) agent="devin"; name="Devin CLI" ;;
- amp | ampcode) agent="amp"; name="Amp" ;;
-+plurnk) agent="plurnk"; name="Plurnk" ;;
- *)
-   echo "Usage: omarchy-default-agent <local|pi|omp|opencode|ori|claude|codex|grok|openclaw|agy|hermes|copilot|crush|cursor-agent|muse|kimi|qwen|dsh|mcode|freebuff|kilo|devin|amp|plurnk>"
-   exit 1
+# across `bin/omarchy-default-agent`, `bin/omarchy-agent`, `bin/omarchy-agent-resume`,
+# `bin/omarchy-agent-instructions`, `bin/omarchy-install-ai-cli{,-plurnk}`,
+# `default/applications/omarchy-agent-plurnk.desktop`, and `icons/{papercraft,arcade}/`.
+diff --git a/bin/omarchy-agent b/bin/omarchy-agent
+index 89df722..3217156 100755
 --- a/bin/omarchy-agent
 +++ b/bin/omarchy-agent
-@@ -115,7 +115,7 @@
+@@ -115,7 +115,7 @@ if [[ $agent == "local" ]]; then
        local_model=$pinned
      fi
    fi
@@ -21,27 +14,54 @@
 +elif [[ $use_local == "true" && $agent != "plurnk" ]]; then
    agent=pi
  fi
-@@ -325,6 +325,18 @@
+ 
+@@ -325,6 +325,32 @@ amp)
      command=(amp --dangerously-allow-all)
    fi
    ;;
 +plurnk)
++  # A positional prompt on plurnk runs one turn and exits, so run that first
++  # turn in the target session and immediately open interactive Plurnk Term on
++  # the same session to keep the terminal window alive.
 +  resume_supported=true
-+  command=(plurnk)
-+  if [[ $use_local == "true" && -n $local_model ]]; then
-+    command+=(-m "omarchy-local/$local_model")
++  plurnk_args=(--yolo)
++  if [[ $use_local == "true" ]]; then
++    if [[ -z $local_model ]]; then
++      plurnk_args+=(--model local)
++    elif [[ $local_model == */* ]]; then
++      plurnk_args+=(--model "omarchy-peer-${local_model%%/*}/${local_model#*/}")
++    else
++      plurnk_args+=(--model "omarchy-local/$local_model")
++    fi
 +  fi
-+  if [[ -n $session ]]; then
-+    command+=(--session "$session")
++  if [[ -n ${prompt:-} ]]; then
++    command=(bash -c '"$0" "${@:3}" --session "$1" -- "$2"; exec "$0" "${@:3}" --session "$1"' plurnk "${session:-session1}" "$prompt" "${plurnk_args[@]}")
++  else
++    command=(plurnk "${plurnk_args[@]}")
++    if [[ -n $session ]]; then
++      command+=(--session "$session")
++    elif [[ $continue_last == "true" ]]; then
++      command+=(--session session1)
++    fi
 +  fi
-+  [[ -n ${prompt:-} ]] && command+=(-- "$prompt")
 +  ;;
  *)
    echo "Unsupported default agent: $agent" >&2
    exit 1
+@@ -360,7 +386,7 @@ fi
+ 
+ # A local model points pi at the model `omarchy models use` runs, through a
+ # launch-time overlay Omarchy owns, never by editing pi's own config.
+-if [[ $use_local == "true" ]]; then
++if [[ $use_local == "true" && $agent == "pi" ]]; then
+   mapfile -t overlay < <(omarchy-models overlay pi ${local_model:+"$local_model"})
+   if (( ${#overlay[@]} != 3 )); then
+     omarchy-notification-send -u critical "$(omarchy-i18n agents.localMissing)" "$(omarchy-i18n agents.localMissingBody)"
+diff --git a/bin/omarchy-agent-instructions b/bin/omarchy-agent-instructions
+index 0d54c9a..af7c961 100755
 --- a/bin/omarchy-agent-instructions
 +++ b/bin/omarchy-agent-instructions
-@@ -94,7 +94,7 @@
+@@ -94,7 +94,7 @@ blank && printf '%s\n' "$header" >"$canonical"
  if (($#)); then
    for harness in "$@"; do
      case "$harness" in
@@ -50,9 +70,54 @@
      crush | amp) link "${links[config]}" ;;
      *) [[ -n ${links[$harness]:-} ]] && link "${links[$harness]}" ;;
      esac
+diff --git a/bin/omarchy-agent-resume b/bin/omarchy-agent-resume
+index c79ff50..5963e7f 100755
+--- a/bin/omarchy-agent-resume
++++ b/bin/omarchy-agent-resume
+@@ -213,8 +213,12 @@ cmd_set() {
+ 
+   # A local model opens in pi, and a provider in OpenCode, matching
+   # omarchy-agent so status and account lookup reflect the actual harness.
+-  if [[ -n $local_model ]]; then
+-    agent=pi
++  if [[ -n $local_model && $agent != "plurnk" ]]; then
++    if [[ -z $agent && $(omarchy-default-agent) == "plurnk" ]]; then
++      agent=plurnk
++    else
++      agent=pi
++    fi
+   elif [[ -n $provider ]]; then
+     agent=opencode
+   fi
+diff --git a/bin/omarchy-default-agent b/bin/omarchy-default-agent
+index c31f2ae..9b44e8b 100755
+--- a/bin/omarchy-default-agent
++++ b/bin/omarchy-default-agent
+@@ -1,7 +1,7 @@
+ #!/bin/bash
+ 
+ # omarchy:summary=Set and launch the default coding agent
+-# omarchy:args=[local|pi|omp|opencode|ori|claude|codex|grok|openclaw|agy|hermes|copilot|crush|cursor-agent|muse|kimi|qwen|dsh|mcode|freebuff|kilo|devin|amp]
++# omarchy:args=[local|pi|omp|opencode|ori|claude|codex|grok|openclaw|agy|hermes|copilot|crush|cursor-agent|muse|kimi|qwen|dsh|mcode|freebuff|kilo|devin|amp|plurnk]
+ # omarchy:examples=omarchy default agent | omarchy default agent codex | omarchy default agent local | omarchy default agent local qwen4-35b-a3b-gufo
+ 
+ installing=false
+@@ -65,8 +65,9 @@ freebuff) agent="freebuff"; name="Freebuff" ;;
+ kilo | kilocode | kilo-code) agent="kilo"; name="Kilo" ;;
+ devin | devin-cli) agent="devin"; name="Devin CLI" ;;
+ amp | ampcode) agent="amp"; name="Amp" ;;
++plurnk) agent="plurnk"; name="Plurnk" ;;
+ *)
+-  echo "Usage: omarchy-default-agent <local|pi|omp|opencode|ori|claude|codex|grok|openclaw|agy|hermes|copilot|crush|cursor-agent|muse|kimi|qwen|dsh|mcode|freebuff|kilo|devin|amp>"
++  echo "Usage: omarchy-default-agent <local|pi|omp|opencode|ori|claude|codex|grok|openclaw|agy|hermes|copilot|crush|cursor-agent|muse|kimi|qwen|dsh|mcode|freebuff|kilo|devin|amp|plurnk>"
+   exit 1
+   ;;
+ esac
+diff --git a/bin/omarchy-install-ai-cli b/bin/omarchy-install-ai-cli
+index f1a3914..d24f264 100755
 --- a/bin/omarchy-install-ai-cli
 +++ b/bin/omarchy-install-ai-cli
-@@ -40,6 +40,7 @@
+@@ -38,6 +38,7 @@ freebuff) package=freebuff ;;
  kilo) package=kilocode-cli ;;
  devin) package=devin-cli ;;
  amp) package=amp-cli ;;
@@ -60,3 +125,112 @@
  *)
    echo "Usage: omarchy-install-ai-cli [--check|--package] <agent>" >&2
    exit 1
+diff --git a/bin/omarchy-install-ai-cli-plurnk b/bin/omarchy-install-ai-cli-plurnk
+new file mode 100755
+index 0000000..ae7f8f7
+--- /dev/null
++++ b/bin/omarchy-install-ai-cli-plurnk
+@@ -0,0 +1,15 @@
++#!/bin/bash
++
++# omarchy:summary=Install Plurnk CLI and configure Omarchy desktop integration
++# omarchy:requires-sudo=true
++# omarchy:hidden=true
++
++set -euo pipefail
++
++OMARCHY_INSTALL_AI_CLI_BASE=1 omarchy-install-ai-cli plurnk
++
++if omarchy-pkg-present plurnk-omarchy || omarchy-pkg-add-curated plurnk-omarchy; then
++  if command -v plurnk-omarchy >/dev/null 2>&1; then
++    plurnk-omarchy install
++  fi
++fi
+diff --git a/default/applications/omarchy-agent-plurnk.desktop b/default/applications/omarchy-agent-plurnk.desktop
+new file mode 100644
+index 0000000..ecd9c86
+--- /dev/null
++++ b/default/applications/omarchy-agent-plurnk.desktop
+@@ -0,0 +1,12 @@
++[Desktop Entry]
++Version=1.0
++Name=Plurnk Term
++Comment=Start Plurnk Term
++Exec=omarchy-agent --agent plurnk --app-id=org.omarchy.plurnk
++Icon=omarchy-agent-plurnk
++X-Omarchy-Titlebar-Icon=omarchy-agent-plurnk-logo
++StartupWMClass=org.omarchy.plurnk
++Terminal=false
++Type=Application
++Categories=Development;
++X-Omarchy-Dock-Click=new
+diff --git a/icons/arcade/omarchy-agent-plurnk-logo.svg.tpl b/icons/arcade/omarchy-agent-plurnk-logo.svg.tpl
+new file mode 100644
+index 0000000..8bc6f2a
+--- /dev/null
++++ b/icons/arcade/omarchy-agent-plurnk-logo.svg.tpl
+@@ -0,0 +1,6 @@
++<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="60 60 392 392" shape-rendering="crispEdges">
++  <title>Plurnk Term</title>
++  <desc>Plurnk's bespectacled hamster mark in pixels, on its own, for the titlebar of the terminal it runs in.</desc>
++  <!-- The pixels of the framed icon, on its grid of 28 unit pixels. -->
++  <path fill="{{ icon_main }}" stroke="{{ icon_main }}" d="M88 116h56v28h-56zM200 116h28v28h-28zM284 116h28v28h-28zM368 116h56v28h-56zM60 144h84v28h-84zM200 144h112v28h-112zM368 144h84v28h-84zM60 172h392v28h-392zM88 200h336v28h-336zM88 228h56v28h-56zM228 228h56v28h-56zM368 228h56v28h-56zM88 256h56v28h-56zM228 256h56v28h-56zM368 256h56v28h-56zM60 284h168v28h-168zM284 284h168v28h-168zM60 312h140v28h-140zM228 312h56v28h-56zM312 312h140v28h-140zM88 340h112v28h-112zM312 340h112v28h-112zM116 368h280v28h-280z"/>
++</svg>
+diff --git a/icons/arcade/omarchy-agent-plurnk.svg.tpl b/icons/arcade/omarchy-agent-plurnk.svg.tpl
+new file mode 100644
+index 0000000..77a7ec7
+--- /dev/null
++++ b/icons/arcade/omarchy-agent-plurnk.svg.tpl
+@@ -0,0 +1,9 @@
++<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" shape-rendering="crispEdges">
++  <title>Plurnk Term</title>
++  <desc>Plurnk's bespectacled hamster mark in pixels, in a terminal window.</desc>
++  <!-- A 16 by 16 grid of 28 unit pixels. Each color is one path of rectangles,
++       with a hairline stroke of its own so no seam shows between neighbors. -->
++  <path fill="{{ icon_main }}" stroke="{{ icon_main }}" d="M88 116h56v28h-56zM200 116h28v28h-28zM284 116h28v28h-28zM368 116h56v28h-56zM60 144h84v28h-84zM200 144h112v28h-112zM368 144h84v28h-84zM60 172h392v28h-392zM88 200h336v28h-336zM88 228h56v28h-56zM228 228h56v28h-56zM368 228h56v28h-56zM88 256h56v28h-56zM228 256h56v28h-56zM368 256h56v28h-56zM60 284h168v28h-168zM284 284h168v28h-168zM60 312h140v28h-140zM228 312h56v28h-56zM312 312h140v28h-140zM88 340h112v28h-112zM312 340h112v28h-112zM116 368h280v28h-280z"/>
++  <path fill="{{ icon_body }}" stroke="{{ icon_body }}" d="M60 88h392v28h-392zM60 116h28v28h-28zM144 116h56v28h-56zM228 116h56v28h-56zM312 116h56v28h-56zM424 116h28v28h-28zM144 144h56v28h-56zM312 144h56v28h-56zM60 200h28v28h-28zM424 200h28v28h-28zM60 228h28v28h-28zM144 228h84v28h-84zM284 228h84v28h-84zM424 228h28v28h-28zM60 256h28v28h-28zM144 256h84v28h-84zM284 256h84v28h-84zM424 256h28v28h-28zM228 284h56v28h-56zM200 312h28v28h-28zM284 312h28v28h-28zM60 340h28v28h-28zM200 340h112v28h-112zM424 340h28v28h-28zM60 368h56v28h-56zM396 368h56v28h-56zM60 396h392v28h-392z"/>
++  <path fill="{{ icon_edge }}" stroke="{{ icon_edge }}" d="M32 60h448v28h-448zM32 88h28v28h-28zM452 88h28v28h-28zM32 116h28v28h-28zM452 116h28v28h-28zM32 144h28v28h-28zM452 144h28v28h-28zM32 172h28v28h-28zM452 172h28v28h-28zM32 200h28v28h-28zM452 200h28v28h-28zM32 228h28v28h-28zM452 228h28v28h-28zM32 256h28v28h-28zM452 256h28v28h-28zM32 284h28v28h-28zM452 284h28v28h-28zM32 312h28v28h-28zM452 312h28v28h-28zM32 340h28v28h-28zM452 340h28v28h-28zM32 368h28v28h-28zM452 368h28v28h-28zM32 396h28v28h-28zM452 396h28v28h-28zM32 424h448v28h-448z"/>
++</svg>
+diff --git a/icons/papercraft/omarchy-agent-plurnk-logo.svg.tpl b/icons/papercraft/omarchy-agent-plurnk-logo.svg.tpl
+new file mode 100644
+index 0000000..7af1451
+--- /dev/null
++++ b/icons/papercraft/omarchy-agent-plurnk-logo.svg.tpl
+@@ -0,0 +1,11 @@
++<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="-1.74 -1.74 19.48 19.48">
++  <title>Plurnk Term</title>
++  <desc>Plurnk's bespectacled hamster mark on its own, for the titlebar of the terminal it runs in.</desc>
++  <defs>
++    <linearGradient id="main" x1="0" y1="0" x2="1" y2="1">
++      <stop stop-color="{{ icon_main }}"/>
++      <stop offset="1" stop-color="{{ icon_main_end }}"/>
++    </linearGradient>
++  </defs>
++  <path fill="url(#main)" fill-rule="evenodd" d="M3.5 2A2.5 2.5 0 0 0 1.4 5.9C1.1 7.1 1 8.4 1 9.6C1 12.6 3.5 14.5 8 14.5C12.5 14.5 15 12.6 15 9.6C15 8.4 14.9 7.1 14.6 5.9A2.5 2.5 0 0 0 12.5 2C11.5 2 10.6 2.6 10.2 3.5C9.5 3.2 8.8 3.1 8 3.1C7.2 3.1 6.5 3.2 5.8 3.5C5.4 2.6 4.5 2 3.5 2ZM6 1.5L7.5 2.4V3.4L6 4.1C5.5 4.3 5.2 3.8 5.3 3.2V2.2C5.2 1.6 5.5 1.2 6 1.5ZM10 1.5C10.5 1.2 10.8 1.6 10.7 2.2V3.2C10.8 3.8 10.5 4.3 10 4.1L8.5 3.4V2.4L10 1.5ZM3.6 6.5H7.2V7.4H8.8V6.5H12.4V9.4C12.4 10.3 11.7 11 10.8 11H10C9.2 11 8.6 10.4 8.6 9.6V8.4H7.4V9.6C7.4 10.4 6.8 11 6 11H5.2C4.3 11 3.6 10.3 3.6 9.4V6.5ZM4.6 7.5V9.3C4.6 9.7 4.9 10 5.3 10H5.9C6.2 10 6.5 9.7 6.5 9.3V7.5H4.6ZM9.5 7.5V9.3C9.5 9.7 9.8 10 10.1 10H10.7C11.1 10 11.4 9.7 11.4 9.3V7.5H9.5ZM7.2 11.4H8.8L8.4 12.4L9.5 13.1L8.9 13.8L8 13.1L7.1 13.8L6.5 13.1L7.6 12.4L7.2 11.4Z"/>
++</svg>
+diff --git a/icons/papercraft/omarchy-agent-plurnk.svg.tpl b/icons/papercraft/omarchy-agent-plurnk.svg.tpl
+new file mode 100644
+index 0000000..524483d
+--- /dev/null
++++ b/icons/papercraft/omarchy-agent-plurnk.svg.tpl
+@@ -0,0 +1,20 @@
++<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
++  <title>Plurnk Term</title>
++  <desc>Plurnk's bespectacled hamster mark in a terminal window, with hard shadows.</desc>
++  <defs>
++    <linearGradient id="main" x1="0" y1="0" x2="1" y2="1">
++      <stop stop-color="{{ icon_main }}"/>
++      <stop offset="1" stop-color="{{ icon_main_end }}"/>
++    </linearGradient>
++    <path id="logo" fill-rule="evenodd" d="M3.5 2A2.5 2.5 0 0 0 1.4 5.9C1.1 7.1 1 8.4 1 9.6C1 12.6 3.5 14.5 8 14.5C12.5 14.5 15 12.6 15 9.6C15 8.4 14.9 7.1 14.6 5.9A2.5 2.5 0 0 0 12.5 2C11.5 2 10.6 2.6 10.2 3.5C9.5 3.2 8.8 3.1 8 3.1C7.2 3.1 6.5 3.2 5.8 3.5C5.4 2.6 4.5 2 3.5 2ZM6 1.5L7.5 2.4V3.4L6 4.1C5.5 4.3 5.2 3.8 5.3 3.2V2.2C5.2 1.6 5.5 1.2 6 1.5ZM10 1.5C10.5 1.2 10.8 1.6 10.7 2.2V3.2C10.8 3.8 10.5 4.3 10 4.1L8.5 3.4V2.4L10 1.5ZM3.6 6.5H7.2V7.4H8.8V6.5H12.4V9.4C12.4 10.3 11.7 11 10.8 11H10C9.2 11 8.6 10.4 8.6 9.6V8.4H7.4V9.6C7.4 10.4 6.8 11 6 11H5.2C4.3 11 3.6 10.3 3.6 9.4V6.5ZM4.6 7.5V9.3C4.6 9.7 4.9 10 5.3 10H5.9C6.2 10 6.5 9.7 6.5 9.3V7.5H4.6ZM9.5 7.5V9.3C9.5 9.7 9.8 10 10.1 10H10.7C11.1 10 11.4 9.7 11.4 9.3V7.5H9.5ZM7.2 11.4H8.8L8.4 12.4L9.5 13.1L8.9 13.8L8 13.1L7.1 13.8L6.5 13.1L7.6 12.4L7.2 11.4Z"/>
++  </defs>
++  <g transform="translate(256 256) scale(1.2) translate(-256 -256)">
++    <!-- The window; one hard shadow, as Hype's slides. -->
++    <rect x="76" y="92" width="360" height="328" rx="22" fill="{{ icon_shadow }}" transform="translate(0 8)"/>
++    <rect x="76" y="92" width="360" height="328" rx="22" fill="{{ icon_body }}" stroke="{{ icon_edge }}" stroke-width="3"/>
++    <g transform="translate(124 124) scale(16.5)">
++      <use href="#logo" fill="{{ icon_shadow }}" transform="translate(0 0.4848)"/>
++      <use href="#logo" fill="url(#main)"/>
++    </g>
++  </g>
++</svg>

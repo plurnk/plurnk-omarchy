@@ -193,6 +193,7 @@ EOF
     confd_content=$(cat <<EOF
 $MANAGED_HEADER
 PLURNK_SERVICE_UPDATEABLE=0
+PLURNK_SERVICE_HOST_EFFECT_BURST_MAX=25
 PLURNK_SERVICE_EXEC_ENV_INCLUDE=OMARCHY_PATH,WAYLAND_DISPLAY,DISPLAY,DBUS_SESSION_BUS_ADDRESS,HYPRLAND_INSTANCE_SIGNATURE,XDG_CURRENT_DESKTOP,XDG_SESSION_TYPE
 EOF
 )
@@ -229,7 +230,12 @@ EOF
     write_managed_file 0644 "$CONFIG_HOME/omarchy/icons/arcade/plurnk.svg.tpl" "$(cat "$REPO_ROOT/themed/icons/arcade/plurnk.svg.tpl")" "$dry_run" "$force"
     write_managed_file 0644 "$CONFIG_HOME/omarchy/icons/arcade/omarchy-agent-plurnk.svg.tpl" "$(cat "$REPO_ROOT/themed/icons/arcade/omarchy-agent-plurnk.svg.tpl")" "$dry_run" "$force"
     write_managed_file 0644 "$CONFIG_HOME/omarchy/icons/arcade/omarchy-agent-plurnk-logo.svg.tpl" "$(cat "$REPO_ROOT/themed/icons/arcade/omarchy-agent-plurnk-logo.svg.tpl")" "$dry_run" "$force"
-    write_managed_file 0755 "$CONFIG_HOME/omarchy/hooks/theme-set.d/50-plurnk-omarchy.sh" "$(cat "$REPO_ROOT/hooks/theme-set.d/50-plurnk-omarchy.sh")" "$dry_run" "$force"
+    local hook_dest="$CONFIG_HOME/omarchy/hooks/theme-set.d/50-plurnk-omarchy.sh"
+    if [[ $dry_run != "true" ]] && command -v omarchy-hook-install >/dev/null 2>&1 && { [[ $force == "true" ]] || is_managed_file "$hook_dest"; }; then
+        HOME="$HOME" omarchy-hook-install theme-set "$REPO_ROOT/hooks/theme-set.d/50-plurnk-omarchy.sh" >/dev/null
+    else
+        write_managed_file 0755 "$hook_dest" "$(cat "$REPO_ROOT/hooks/theme-set.d/50-plurnk-omarchy.sh")" "$dry_run" "$force"
+    fi
 
     local state_home="${XDG_STATE_HOME:-$HOME/.local/state}"
     local fallback_icons="$state_home/omarchy/agent-local/icons"
@@ -498,7 +504,11 @@ cmd_launch() {
     [[ -n $plurnk_bin ]] || fail "plurnk CLI not found"
 
     local cmd=("$plurnk_bin")
-    [[ -n $session ]] && cmd+=(--session "$session")
+    if [[ -n $session ]]; then
+        cmd+=(--session "$session")
+    elif [[ $continue_last == "true" ]]; then
+        cmd+=(--session session1)
+    fi
     (( ${#extra[@]} > 0 )) && cmd+=("${extra[@]}")
 
     if [[ $inline == "true" ]] || ! command -v omarchy-launch-tui >/dev/null 2>&1; then
@@ -517,7 +527,8 @@ cmd_prompt() {
     [[ -n $plurnk_bin ]] || fail "plurnk CLI not found"
 
     if command -v omarchy-launch-tui >/dev/null 2>&1 && [[ ! -t 0 ]]; then
-        exec omarchy-launch-tui --app-id="org.omarchy.plurnk" "$plurnk_bin" -- "$message"
+        # shellcheck disable=SC2016
+        exec omarchy-launch-tui --app-id="org.omarchy.plurnk" bash -c '"$0" --session session1 -- "$1"; exec "$0" --session session1' "$plurnk_bin" "$message"
     else
         exec "$plurnk_bin" -- "$message"
     fi
