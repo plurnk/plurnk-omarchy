@@ -36,7 +36,7 @@ Commands:
       Launch interactive Plurnk TUI (switching $HOME -> ~/Work when ~/Work exists).
   prompt <message>
       Launch Plurnk seeded with an initial prompt.
-  web [--browser] [--workspace <name>] [--session <name>]
+  web [--browser] [--app-id <id>] [--workspace <name>] [--session <name>]
       Open Plurnk Web standalone app window (or browser tab with --browser).
   ask [--url <url>] [--mode read-only|review] [--cwd <dir>] [--workspace <name>] [--session <name>] <prompt>
       Dispatch a headless read-only or proposal-gated query over /acp.
@@ -163,7 +163,7 @@ cmd_install() {
     unit_dir=$(resolve_service_unit_dir) || fail "could not locate plurnk.service and plurnk.socket templates"
 
     local systemd_dir="$CONFIG_HOME/systemd/user"
-    local service_content socket_content dropin_content envd_content hypr_content
+    local service_content socket_content dropin_content confd_content envd_content hypr_content
     service_content="$MANAGED_HEADER"$'\n'"$(cat "$unit_dir/plurnk.service")"
     socket_content="$MANAGED_HEADER"$'\n'"$(cat "$unit_dir/plurnk.socket")"
     dropin_content=$(cat <<EOF
@@ -177,9 +177,16 @@ ExecReload=
 ExecReload=$node_bin $svc_bin reload
 EOF
 )
+    confd_content=$(cat <<EOF
+$MANAGED_HEADER
+PLURNK_SERVICE_UPDATEABLE=0
+PLURNK_SERVICE_EXEC_ENV_INCLUDE=OMARCHY_PATH,WAYLAND_DISPLAY,DISPLAY,DBUS_SESSION_BUS_ADDRESS,HYPRLAND_INSTANCE_SIGNATURE,XDG_CURRENT_DESKTOP,XDG_SESSION_TYPE
+EOF
+)
     envd_content=$(cat <<EOF
 $MANAGED_HEADER
 PLURNK_CLIENT_AUTOSTART=0
+PLURNK_CLIENT_NOTIFY=1
 PLURNK_SERVICE_UPDATEABLE=0
 EOF
 )
@@ -188,6 +195,7 @@ EOF
     write_managed_file 0644 "$systemd_dir/plurnk.service" "$service_content" "$dry_run" "$force"
     write_managed_file 0644 "$systemd_dir/plurnk.socket" "$socket_content" "$dry_run" "$force"
     write_managed_file 0644 "$systemd_dir/plurnk.service.d/omarchy.conf" "$dropin_content" "$dry_run" "$force"
+    write_managed_file 0600 "$CONFIG_HOME/plurnk/conf.d/10-omarchy-desktop.conf" "$confd_content" "$dry_run" "$force"
     write_managed_file 0600 "$CONFIG_HOME/environment.d/50-plurnk-omarchy.conf" "$envd_content" "$dry_run" "$force"
     write_managed_file 0644 "$CONFIG_HOME/hypr/plurnk-windowrules.conf" "$hypr_content" "$dry_run" "$force"
 
@@ -256,6 +264,7 @@ cmd_uninstall() {
     remove_managed_file "$systemd_dir/plurnk.service.d/omarchy.conf" "$dry_run"
     remove_managed_file "$systemd_dir/plurnk.socket" "$dry_run"
     remove_managed_file "$systemd_dir/plurnk.service" "$dry_run"
+    remove_managed_file "$CONFIG_HOME/plurnk/conf.d/10-omarchy-desktop.conf" "$dry_run"
     remove_managed_file "$CONFIG_HOME/environment.d/50-plurnk-omarchy.conf" "$dry_run"
     remove_managed_file "$CONFIG_HOME/hypr/plurnk-windowrules.conf" "$dry_run"
 
@@ -389,10 +398,19 @@ cmd_prompt() {
 }
 
 cmd_web() {
-    local mode_flag="--app" args=()
+    local mode_flag="--app" app_id="" args=()
     while (( $# > 0 )); do
         case "$1" in
             --browser) mode_flag=""; shift ;;
+            --app-id)
+                [[ -n ${2:-} ]] || fail "--app-id requires a value"
+                app_id="$2"
+                shift 2
+                ;;
+            --app-id=*)
+                app_id="${1#--app-id=}"
+                shift
+                ;;
             --workspace|--session)
                 [[ -n ${2:-} ]] || fail "$1 requires a value"
                 args+=("$1" "$2")
@@ -406,7 +424,9 @@ cmd_web() {
     [[ -n $plurnk_bin ]] || fail "plurnk CLI not found"
 
     if [[ -n $mode_flag ]]; then
-        exec "$plurnk_bin" web "$mode_flag" "${args[@]}"
+        local app_args=("$mode_flag")
+        [[ -n $app_id ]] && app_args+=(--app-id "$app_id")
+        exec "$plurnk_bin" web "${app_args[@]}" "${args[@]}"
     else
         exec "$plurnk_bin" web "${args[@]}"
     fi

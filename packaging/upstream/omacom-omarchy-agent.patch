@@ -1,6 +1,6 @@
 # {§agent-launcher} Reference upstream patch for omacom/omarchy adding `plurnk`
 # to the closed `case` dispatch tables in `bin/omarchy-default-agent`,
-# `bin/omarchy-agent`, and `bin/omarchy-install-ai-cli`.
+# `bin/omarchy-agent`, `bin/omarchy-agent-instructions`, and `bin/omarchy-install-ai-cli`.
 --- a/bin/omarchy-default-agent
 +++ b/bin/omarchy-default-agent
 @@ -65,6 +65,7 @@
@@ -13,13 +13,24 @@
    exit 1
 --- a/bin/omarchy-agent
 +++ b/bin/omarchy-agent
-@@ -325,6 +325,15 @@
+@@ -115,7 +115,7 @@
+       local_model=$pinned
+     fi
+   fi
+-elif [[ $use_local == "true" ]]; then
++elif [[ $use_local == "true" && $agent != "plurnk" ]]; then
+   agent=pi
+ fi
+@@ -325,6 +325,18 @@
      command=(amp --dangerously-allow-all)
    fi
    ;;
 +plurnk)
 +  resume_supported=true
 +  command=(plurnk)
++  if [[ $use_local == "true" && -n $local_model ]]; then
++    command+=(-m "omarchy-local/$local_model")
++  fi
 +  if [[ -n $session ]]; then
 +    command+=(--session "$session")
 +  fi
@@ -28,6 +39,17 @@
  *)
    echo "Unsupported default agent: $agent" >&2
    exit 1
+--- a/bin/omarchy-agent-instructions
++++ b/bin/omarchy-agent-instructions
+@@ -94,7 +94,7 @@
+ if (($#)); then
+   for harness in "$@"; do
+     case "$harness" in
+-    omp | kimi | dsh) ;;
++    omp | kimi | dsh | plurnk) ;;
+     crush | amp) link "${links[config]}" ;;
+     *) [[ -n ${links[$harness]:-} ]] && link "${links[$harness]}" ;;
+     esac
 --- a/bin/omarchy-install-ai-cli
 +++ b/bin/omarchy-install-ai-cli
 @@ -40,6 +40,7 @@

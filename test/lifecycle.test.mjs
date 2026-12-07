@@ -64,10 +64,19 @@ describe("plurnk-omarchy lifecycle and launcher CLI ({Â§packaging-lifecycle}, {Â
             assert.match(dropin, /Environment=PLURNK_SERVICE_IDLE_EXIT_SEC=180/);
             assert.match(dropin, new RegExp(`ExecStart=.*${join(binDir, "plurnk-service")} start`));
 
-            // Verify environment.d file permissions are strictly 0600.
+            // Verify environment.d and plurnk/conf.d file permissions are strictly 0600.
             const envdPath = join(configHome, "environment.d/50-plurnk-omarchy.conf");
             const envdStat = await stat(envdPath);
             assert.equal(envdStat.mode & 0o777, 0o600);
+            assert.match(await readFile(envdPath, "utf8"), /PLURNK_CLIENT_NOTIFY=1/);
+
+            const confdPath = join(configHome, "plurnk/conf.d/10-omarchy-desktop.conf");
+            const confdStat = await stat(confdPath);
+            assert.equal(confdStat.mode & 0o777, 0o600);
+            assert.match(
+                await readFile(confdPath, "utf8"),
+                /PLURNK_SERVICE_EXEC_ENV_INCLUDE=OMARCHY_PATH,WAYLAND_DISPLAY/,
+            );
 
             // Verify installed plugin copy passes full plugin validation with zero symlinks.
             const pluginDir = join(configHome, "omarchy/plugins/plurnk.omarchy");
@@ -88,6 +97,7 @@ describe("plurnk-omarchy lifecycle and launcher CLI ({Â§packaging-lifecycle}, {Â
             execFileSync(CLI, ["uninstall", "--no-systemctl"], { env, encoding: "utf8" });
             assert.equal(existsSync(pluginDir), false);
             assert.equal(existsSync(envdPath), false);
+            assert.equal(existsSync(confdPath), false);
             assert.match(await readFile(menuPath, "utf8"), /KeepMe/);
         } finally {
             await rm(sandbox, { recursive: true, force: true });
@@ -127,12 +137,12 @@ describe("plurnk-omarchy lifecycle and launcher CLI ({Â§packaging-lifecycle}, {Â
             });
             assert.match(inlineOut, new RegExp(`^cwd=${workDir} args=--workspace demo`));
 
-            const webOut = execFileSync(CLI, ["web", "--workspace", "demo", "--session", "s1"], {
+            const webOut = execFileSync(CLI, ["web", "--app-id", "plurnk", "--workspace", "demo", "--session", "s1"], {
                 cwd: home,
                 env,
                 encoding: "utf8",
             });
-            assert.match(webOut, /args=web --app --workspace demo --session s1/);
+            assert.match(webOut, /args=web --app --app-id plurnk --workspace demo --session s1/);
         } finally {
             await rm(sandbox, { recursive: true, force: true });
         }
