@@ -130,7 +130,8 @@ describe("quickshell Watch SSE bridge, 202 proposal settlement, and headless ser
                             },
                         })}\n\n`,
                     );
-                    setTimeout(() => res.end(), 80);
+                    // Hold SSE connection quiet > 1.2s to verify SocketIO does not self-poison into offline.
+                    setTimeout(() => res.end(), 1300);
                 } else {
                     res.write(
                         `id: ep1:3\nevent: loop/gate-settled\ndata: ${JSON.stringify({
@@ -207,6 +208,11 @@ describe("quickshell Watch SSE bridge, 202 proposal settlement, and headless ser
             assert.equal(withProposal.runningChildrenCount, 1);
             assert.equal(withProposal.attentionCount, 1);
             assert.match(withProposal.proposals[0].diff, /\+rounding = 8/);
+
+            // Verify > 1.1s of SSE silence keeps daemonState === "running" without spurious offline transitions.
+            await new Promise((r) => setTimeout(r, 1150));
+            assert.equal(messages.some((m) => m.type === "state" && m.daemonState === "offline"), false);
+            assert.equal(sseConnections, 1);
 
             const countBefore2nd = messages.length;
             // 3. Wait for 2nd SSE connection (Last-Event-ID: ep1:2), gate settlement, and service/hibernating.
