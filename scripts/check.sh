@@ -14,14 +14,21 @@ shell_files=(
     .githooks/commit-msg
     .githooks/pre-push
 )
+python_files=()
 for f in hooks/* hooks/*.d/* skills/*; do
-    [[ -f $f && $f != *.md && $f != *.py ]] && shell_files+=("$f")
+    [[ -f $f && $f != *.md ]] || continue
+    first_line=$(head -n 1 "$f" 2>/dev/null || true)
+    if [[ $f == *.py || $first_line == *python* ]]; then
+        python_files+=("$f")
+    else
+        shell_files+=("$f")
+    fi
 done
 shellcheck -x "${shell_files[@]}"
 
-for py in quickshell/*.py themed/*.py models/*.py skills/*.py; do
+for py in quickshell/*.py themed/*.py models/*.py "${python_files[@]}"; do
     [[ -f $py ]] || continue
-    python3 -m py_compile "$py"
+    python3 -B -m py_compile "$py"
     rm -rf "$(dirname "$py")/__pycache__"
 done
 
