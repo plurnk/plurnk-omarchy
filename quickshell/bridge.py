@@ -527,7 +527,11 @@ def acp_initialize(ws: MinimalWebSocket) -> dict[str, Any]:
             "method": "initialize",
             "params": {
                 "protocolVersion": 2,
-                "clientInfo": {"name": "plurnk.omarchy", "version": "0.1.0"},
+                "info": {
+                    "name": "plurnk.omarchy",
+                    "title": "Plurnk Omarchy Shell Bridge",
+                    "version": "0.1.0",
+                },
                 "capabilities": {},
             },
         }
@@ -563,10 +567,12 @@ def settle_proposal(
     session_name: str,
     decision: str,
     coordinate: str = "",
+    cwd: str | None = None,
     timeout: float = 10.0,
 ) -> dict[str, Any]:
     if decision not in {"accept", "reject", "cancel"}:
         raise ValueError(f"invalid decision: {decision}")
+    resolved_cwd = str(Path(cwd or os.getcwd()).resolve())
     ws = MinimalWebSocket(acp_ws_url(daemon_url), headers=auth_headers(), timeout=timeout)
     try:
         acp_initialize(ws)
@@ -578,6 +584,7 @@ def settle_proposal(
                 "method": "session/resume",
                 "params": {
                     "sessionId": qualified,
+                    "cwd": resolved_cwd,
                     "_meta": {"plurnk": {"interactive": True, "control": True}},
                 },
             }
@@ -604,6 +611,7 @@ def settle_proposal(
                     options = params.get("options") if isinstance(params.get("options"), list) else []
                     outcome = select_permission_option(options, decision)
                     ws.send_json({"jsonrpc": "2.0", "id": gate["id"], "result": {"outcome": outcome}})
+                    time.sleep(0.05)
                     return {
                         "ok": True,
                         "sessionId": qualified,
@@ -618,7 +626,14 @@ def settle_proposal(
         ws.close()
 
 
-def cancel_session(daemon_url: str, workspace: str | int, session_name: str, timeout: float = 10.0) -> dict[str, Any]:
+def cancel_session(
+    daemon_url: str,
+    workspace: str | int,
+    session_name: str,
+    cwd: str | None = None,
+    timeout: float = 10.0,
+) -> dict[str, Any]:
+    resolved_cwd = str(Path(cwd or os.getcwd()).resolve())
     ws = MinimalWebSocket(acp_ws_url(daemon_url), headers=auth_headers(), timeout=timeout)
     try:
         acp_initialize(ws)
@@ -630,6 +645,7 @@ def cancel_session(daemon_url: str, workspace: str | int, session_name: str, tim
                 "method": "session/resume",
                 "params": {
                     "sessionId": qualified,
+                    "cwd": resolved_cwd,
                     "_meta": {"plurnk": {"interactive": False, "control": False}},
                 },
             }
@@ -645,20 +661,16 @@ def cancel_session(daemon_url: str, workspace: str | int, session_name: str, tim
                     bound_id = res["sessionId"]
                 break
 
+        # ACPv2 session/cancel is a JSON-RPC notification (no id, no response frame).
         ws.send_json(
             {
                 "jsonrpc": "2.0",
-                "id": "cancel-1",
                 "method": "session/cancel",
                 "params": {"sessionId": bound_id},
             }
         )
-        while True:
-            msg = ws.recv_json()
-            if msg.get("id") == "cancel-1":
-                if "error" in msg:
-                    return {"ok": False, "error": msg["error"]}
-                return {"ok": True, "sessionId": bound_id}
+        time.sleep(0.05)
+        return {"ok": True, "sessionId": bound_id}
     finally:
         ws.close()
 
@@ -674,6 +686,7 @@ def headless_ask(
 ) -> dict[str, Any]:
     if mode not in {"read-only", "review"}:
         raise ValueError("mode must be 'read-only' or 'review'")
+    resolved_cwd = str(Path(cwd or os.getcwd()).resolve())
     ws = MinimalWebSocket(acp_ws_url(daemon_url), headers=auth_headers(), timeout=timeout)
     try:
         acp_initialize(ws)
@@ -685,6 +698,7 @@ def headless_ask(
                     "method": "session/resume",
                     "params": {
                         "sessionId": f"{workspace}#{session_name}",
+                        "cwd": resolved_cwd,
                         "_meta": {
                             "plurnk": {
                                 "create": True,
@@ -697,16 +711,16 @@ def headless_ask(
             )
         else:
             new_params: dict[str, Any] = {
+                "cwd": resolved_cwd,
                 "_meta": {
                     "plurnk": {
                         "interactive": mode == "read-only",
                         "control": mode == "read-only",
                         **({"workspace": workspace} if workspace else {}),
+                        **({"sessionName": session_name} if session_name else {}),
                     }
-                }
+                },
             }
-            if cwd:
-                new_params["cwd"] = str(Path(cwd).resolve())
             ws.send_json({"jsonrpc": "2.0", "id": "sess-1", "method": "session/new", "params": new_params})
 
         bound_session_id = ""

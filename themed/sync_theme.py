@@ -620,7 +620,7 @@ def main(argv: list[str] | None = None) -> int:
 
     theme_css_path = config_home / "plurnk" / "theme.css"
     theme_conf_path = config_home / "plurnk" / "conf.d" / "20-omarchy-theme.conf"
-    conf_body = f"{MANAGED_CONF_HEADER}\nPLURNK_WEB_THEME_COLOR={tokens['theme_color']}\n"
+    conf_body = f'{MANAGED_CONF_HEADER}\nPLURNK_WEB_THEME_COLOR="{tokens["theme_color"]}"\n'
 
     wrote_css = atomic_write(theme_css_path, css, 0o644, force=args.force)
     wrote_conf = atomic_write(theme_conf_path, conf_body, 0o600, force=args.force)

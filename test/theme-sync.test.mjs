@@ -6,6 +6,7 @@ import { chmod, mkdtemp, mkdir, readFile, rm, stat, writeFile } from "node:fs/pr
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, test } from "node:test";
+import { parseEnv } from "node:util";
 
 const REPO_ROOT = new URL("..", import.meta.url).pathname;
 const CLI = join(REPO_ROOT, "bin/plurnk-omarchy");
@@ -260,7 +261,8 @@ describe("Omarchy theme synchronization, WCAG 2.1 AA contrast, and Papercraft ic
             assert.equal(existsSync(themeCssPath), true);
             assert.equal(existsSync(themeConfPath), true);
             assert.equal((await stat(themeConfPath)).mode & 0o777, 0o600);
-            assert.match(await readFile(themeConfPath, "utf8"), /PLURNK_WEB_THEME_COLOR=#[0-9a-f]{6}/);
+            const parsedConf = parseEnv(await readFile(themeConfPath, "utf8"));
+            assert.match(parsedConf.PLURNK_WEB_THEME_COLOR ?? "", /^#[0-9a-f]{6}$/);
             assert.equal(existsSync(reloadLog), false, "must not wake hibernated daemon");
 
             // 2. Running daemon (live PID in plurnk.db.lock): triggers plurnk-service reload on theme switch!
