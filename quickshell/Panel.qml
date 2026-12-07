@@ -36,7 +36,12 @@ Item {
   readonly property color accentFg: Commons.Color.accent
   readonly property color urgentFg: Commons.Color.urgent
   readonly property color warningFg: Commons.Color.warning
-  readonly property color mutedFg: Commons.Color.muted
+  readonly property color mutedFg: Qt.rgba(
+    Commons.Color.popups.text.r * 0.58 + Commons.Color.muted.r * 0.42,
+    Commons.Color.popups.text.g * 0.58 + Commons.Color.muted.g * 0.42,
+    Commons.Color.popups.text.b * 0.58 + Commons.Color.muted.b * 0.42,
+    1.0
+  )
   readonly property bool isLightBg: (cardBg.r * 0.299 + cardBg.g * 0.587 + cardBg.b * 0.114) > 0.5
   readonly property color diffAddFg: isLightBg ? "#1b7200" : "#3fb950"
   readonly property int chipRadius: Style.cornerRadius > 0 ? Math.max(2, Style.cornerRadius) : 0

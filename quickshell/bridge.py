@@ -951,6 +951,8 @@ def run_usage_sync_once() -> None:
 def run_watch(daemon_url: str, lock_path: Path, always_connect: bool) -> int:
     state = WatchState()
     out_lock = threading.Lock()
+    sock_lock = threading.Lock()
+    active_sock: list[socket.socket | None] = [None]
     wake_event = threading.Event()
     force_connect_once = threading.Event()
     stop_event = threading.Event()
@@ -999,6 +1001,13 @@ def run_watch(daemon_url: str, lock_path: Path, always_connect: bool) -> int:
             elif op == "stop":
                 stop_event.set()
                 wake_event.set()
+                with sock_lock:
+                    cur_sock = active_sock[0]
+                if cur_sock is not None:
+                    try:
+                        cur_sock.shutdown(socket.SHUT_RDWR)
+                    except OSError:
+                        pass
                 return
             elif op == "settle":
                 try:
@@ -1091,20 +1100,24 @@ def run_watch(daemon_url: str, lock_path: Path, always_connect: bool) -> int:
                 raise ConnectionError(state.last_error)
 
             attempts = 0
-            state.daemon_state = "running"
-            state.last_error = ""
+            if state.daemon_state != "running" or state.last_error:
+                state.daemon_state = "running"
+                state.last_error = ""
+                emit_json(state.snapshot(), out_lock)
 
             event_id = ""
             event_name = ""
             data_lines: list[str] = []
 
+            # Keep socket timeout above Plurnk's SSE keepalive cadence (avoiding Python's
+            # irreversible SocketIO._timeout_occurred latch on 1s timeouts); op=stop wakes
+            # readline() immediately via socket.shutdown(SHUT_RDWR).
             if conn.sock is not None:
-                conn.sock.settimeout(1.0)
+                conn.sock.settimeout(45.0)
+                with sock_lock:
+                    active_sock[0] = conn.sock
             while not stop_event.is_set():
-                try:
-                    raw_bytes = resp.readline()
-                except TimeoutError:
-                    continue
+                raw_bytes = resp.readline()
                 if not raw_bytes:
                     break
                 line = raw_bytes.decode("utf-8", errors="replace").rstrip("\r\n")
@@ -1141,6 +1154,8 @@ def run_watch(daemon_url: str, lock_path: Path, always_connect: bool) -> int:
                 elif line.startswith("data:"):
                     data_lines.append(line[5:].lstrip(" "))
         except (OSError, http.client.HTTPException) as exc:
+            if stop_event.is_set():
+                break
             if check_lock_first and read_live_lock(lock_path) is None:
                 state.mark_hibernated()
                 emit_json(state.snapshot(), out_lock)
@@ -1149,6 +1164,8 @@ def run_watch(daemon_url: str, lock_path: Path, always_connect: bool) -> int:
             state.last_error = str(exc)
             emit_json(state.snapshot(), out_lock)
         finally:
+            with sock_lock:
+                active_sock[0] = None
             if conn is not None:
                 try:
                     conn.close()
