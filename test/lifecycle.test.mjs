@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { chmod, mkdtemp, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, mkdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, test } from "node:test";
@@ -50,7 +50,11 @@ describe("plurnk-omarchy lifecycle and launcher CLI ({Â§packaging-lifecycle}, {Â
                 PATH: `${binDir}:${process.env.PATH ?? ""}`,
             };
 
-            execFileSync(CLI, ["install", "--no-systemctl", "--with-menu", "--idle-sec", "180"], {
+            const linkedCli = join(home, ".local/bin/plurnk-omarchy");
+            await mkdir(join(home, ".local/bin"), { recursive: true });
+            await symlink(CLI, linkedCli);
+
+            execFileSync(linkedCli, ["install", "--no-systemctl", "--with-menu", "--idle-sec", "180"], {
                 env,
                 encoding: "utf8",
             });
