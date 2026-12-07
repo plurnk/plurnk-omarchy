@@ -603,23 +603,30 @@ def settle_proposal(
                     return {"ok": False, "error": msg["error"]}
                 resume_done = True
 
+            matched_gate: dict[str, Any] | None = None
             for gate in pending_gates:
                 params = gate.get("params") if isinstance(gate.get("params"), dict) else {}
                 meta_prop = (((params.get("_meta") or {}).get("plurnk") or {}).get("proposal")) or {}
                 gate_coord = str(meta_prop.get("coordinate") or "")
-                if not coordinate or gate_coord == coordinate or resume_done:
-                    options = params.get("options") if isinstance(params.get("options"), list) else []
-                    outcome = select_permission_option(options, decision)
-                    ws.send_json({"jsonrpc": "2.0", "id": gate["id"], "result": {"outcome": outcome}})
-                    time.sleep(0.05)
-                    return {
-                        "ok": True,
-                        "sessionId": qualified,
-                        "coordinate": gate_coord or coordinate,
-                        "decision": decision,
-                        "outcome": outcome,
-                    }
-            if resume_done and not pending_gates:
+                if not coordinate or gate_coord == coordinate:
+                    matched_gate = gate
+                    break
+            if matched_gate is not None:
+                params = matched_gate.get("params") if isinstance(matched_gate.get("params"), dict) else {}
+                meta_prop = (((params.get("_meta") or {}).get("plurnk") or {}).get("proposal")) or {}
+                gate_coord = str(meta_prop.get("coordinate") or "")
+                options = params.get("options") if isinstance(params.get("options"), list) else []
+                outcome = select_permission_option(options, decision)
+                ws.send_json({"jsonrpc": "2.0", "id": matched_gate["id"], "result": {"outcome": outcome}})
+                time.sleep(0.05)
+                return {
+                    "ok": True,
+                    "sessionId": qualified,
+                    "coordinate": gate_coord or coordinate,
+                    "decision": decision,
+                    "outcome": outcome,
+                }
+            if resume_done:
                 break
         return {"ok": False, "error": "no matching pending proposal gate on session"}
     finally:
@@ -690,47 +697,41 @@ def headless_ask(
     ws = MinimalWebSocket(acp_ws_url(daemon_url), headers=auth_headers(), timeout=timeout)
     try:
         acp_initialize(ws)
-        if workspace and session_name:
-            ws.send_json(
-                {
-                    "jsonrpc": "2.0",
-                    "id": "sess-1",
-                    "method": "session/resume",
-                    "params": {
-                        "sessionId": f"{workspace}#{session_name}",
-                        "cwd": resolved_cwd,
-                        "_meta": {
-                            "plurnk": {
-                                "create": True,
-                                "interactive": mode == "read-only",
-                                "control": mode == "read-only",
-                            }
-                        },
-                    },
-                }
-            )
-        else:
-            new_params: dict[str, Any] = {
-                "cwd": resolved_cwd,
-                "_meta": {
-                    "plurnk": {
-                        "interactive": mode == "read-only",
-                        "control": mode == "read-only",
-                        **({"workspace": workspace} if workspace else {}),
-                        **({"sessionName": session_name} if session_name else {}),
-                    }
+        plurnk_meta: dict[str, Any] = {
+            "create": True,
+            "interactive": mode == "read-only",
+            "control": mode == "read-only",
+        }
+        if workspace:
+            ws_str = str(workspace).strip()
+            if ws_str.isdigit() and int(ws_str) > 0:
+                plurnk_meta["workspaceId"] = int(ws_str)
+            elif ws_str:
+                plurnk_meta["workspace"] = ws_str
+        if session_name:
+            plurnk_meta["sessionName"] = session_name
+
+        ws.send_json(
+            {
+                "jsonrpc": "2.0",
+                "id": "sess-1",
+                "method": "session/new",
+                "params": {
+                    "cwd": resolved_cwd,
+                    "_meta": {"plurnk": plurnk_meta},
                 },
             }
-            ws.send_json({"jsonrpc": "2.0", "id": "sess-1", "method": "session/new", "params": new_params})
+        )
 
-        bound_session_id = ""
+        bound_session_id = f"{workspace}#{session_name}" if (workspace and session_name) else ""
         while True:
             msg = ws.recv_json()
             if msg.get("id") == "sess-1":
                 if "error" in msg:
                     return {"ok": False, "error": msg["error"]}
                 result = msg.get("result") or {}
-                bound_session_id = str(result.get("sessionId") or "")
+                if isinstance(result.get("sessionId"), str) and result["sessionId"]:
+                    bound_session_id = result["sessionId"]
                 break
 
         ws.send_json(
@@ -746,10 +747,13 @@ def headless_ask(
             }
         )
 
+        prompt_admitted = False
+        idle_stop_reason: str | None = None
+
         if mode == "review":
-            # In review mode, return once the prompt is admitted or parked on a 202 proposal
-            # so any gated mutations remain queued for operator approval in Panel.qml.
-            deadline = time.monotonic() + min(timeout, 15.0)
+            # In ACPv2, session/prompt returns { messageId } immediately upon loop admission
+            # while chunks and state_update (requires_action / idle) stream over session/update.
+            deadline = time.monotonic() + timeout
             chunks: list[str] = []
             while time.monotonic() < deadline:
                 ws.sock.settimeout(max(0.2, deadline - time.monotonic()))
@@ -760,25 +764,41 @@ def headless_ask(
                         content = upd.get("content") or {}
                         if content.get("type") == "text":
                             chunks.append(str(content.get("text") or ""))
-                    elif upd.get("sessionUpdate") == "state_update" and upd.get("state") == "requires_action":
-                        return {
-                            "ok": True,
-                            "status": "requires_action",
-                            "mode": mode,
-                            "sessionId": bound_session_id,
-                            "reply": "".join(chunks),
-                        }
+                    elif upd.get("sessionUpdate") == "state_update":
+                        state = upd.get("state")
+                        if state == "requires_action":
+                            return {
+                                "ok": True,
+                                "status": "requires_action",
+                                "mode": mode,
+                                "sessionId": bound_session_id,
+                                "reply": "".join(chunks),
+                            }
+                        if state == "idle":
+                            idle_stop_reason = str(upd.get("stopReason") or "end_turn")
+                            if prompt_admitted:
+                                return {
+                                    "ok": True,
+                                    "status": "completed",
+                                    "mode": mode,
+                                    "sessionId": bound_session_id,
+                                    "reply": "".join(chunks),
+                                    "stopReason": idle_stop_reason,
+                                }
                 elif msg.get("id") == "prompt-1":
                     if "error" in msg:
                         return {"ok": False, "sessionId": bound_session_id, "error": msg["error"]}
-                    return {
-                        "ok": True,
-                        "status": "completed",
-                        "mode": mode,
-                        "sessionId": bound_session_id,
-                        "reply": "".join(chunks),
-                        "stopReason": (msg.get("result") or {}).get("stopReason", "end_turn"),
-                    }
+                    prompt_admitted = True
+                    res = msg.get("result") or {}
+                    if idle_stop_reason is not None or (isinstance(res, dict) and "stopReason" in res):
+                        return {
+                            "ok": True,
+                            "status": "completed",
+                            "mode": mode,
+                            "sessionId": bound_session_id,
+                            "reply": "".join(chunks),
+                            "stopReason": str(res.get("stopReason") or idle_stop_reason or "end_turn"),
+                        }
             return {"ok": True, "status": "running", "mode": mode, "sessionId": bound_session_id}
 
         # read-only mode: automatically reject any permission/elicitation gates and collect final reply.
@@ -804,18 +824,33 @@ def headless_ask(
                     content = upd.get("content") or {}
                     if content.get("type") == "text":
                         reply_chunks.append(str(content.get("text") or ""))
+                elif upd.get("sessionUpdate") == "state_update" and upd.get("state") == "idle":
+                    idle_stop_reason = str(upd.get("stopReason") or "end_turn")
+                    if prompt_admitted:
+                        return {
+                            "ok": True,
+                            "status": "completed",
+                            "mode": mode,
+                            "sessionId": bound_session_id,
+                            "reply": "".join(reply_chunks),
+                            "rejectedProposals": rejected_proposals,
+                            "stopReason": idle_stop_reason,
+                        }
             elif msg.get("id") == "prompt-1":
                 if "error" in msg:
                     return {"ok": False, "sessionId": bound_session_id, "error": msg["error"]}
-                return {
-                    "ok": True,
-                    "status": "completed",
-                    "mode": mode,
-                    "sessionId": bound_session_id,
-                    "reply": "".join(reply_chunks),
-                    "rejectedProposals": rejected_proposals,
-                    "stopReason": (msg.get("result") or {}).get("stopReason", "end_turn"),
-                }
+                prompt_admitted = True
+                res = msg.get("result") or {}
+                if idle_stop_reason is not None or (isinstance(res, dict) and "stopReason" in res):
+                    return {
+                        "ok": True,
+                        "status": "completed",
+                        "mode": mode,
+                        "sessionId": bound_session_id,
+                        "reply": "".join(reply_chunks),
+                        "rejectedProposals": rejected_proposals,
+                        "stopReason": str(res.get("stopReason") or idle_stop_reason or "end_turn"),
+                    }
         return {"ok": False, "sessionId": bound_session_id, "error": "read-only query timed out"}
     finally:
         ws.close()
