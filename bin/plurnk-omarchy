@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# {§boundary} {§packaging-lifecycle} {§agent-launcher} {§headless-service} {§theme-sync} {§papercraft-icon} {§local-models}
+# {§boundary} {§packaging-lifecycle} {§agent-launcher} {§headless-service} {§theme-sync} {§papercraft-icon} {§local-models} {§skills-conformance} {§crash-handoff} {§usage-telemetry}
 # Standalone Omarchy lifecycle, packaging, and launcher integration CLI for Plurnk.
 
 set -euo pipefail
@@ -44,6 +44,12 @@ Commands:
       Synchronize Omarchy local and paired tailnet text models into conf.d/50-omarchy-models.conf.
   models status [--json]
       Inspect discovered Omarchy local and tailnet routes, aliases, and runtime state.
+  skills check [--skills-dir <dir>] [--require-desktop-conf] [--json]
+      Verify stock Omarchy skills conform to Plurnk's skill:// directory contract.
+  crash [<pid>|--latest] [comm] [exe] [signal] [--headless] [--dry-run] [--json]
+      Bridge a systemd-coredump crash into a dedicated 202-gated Plurnk diagnosis session.
+  usage sync [--force] [--limits-only] [--no-spend] [--stdout] [--json]
+      Project Plurnk usage & spend into ~/.local/state/omarchy/agents/usage/plurnk.json.
   ask [--url <url>] [--mode read-only|review] [--cwd <dir>] [--workspace <name>] [--session <name>] <prompt>
       Dispatch a headless read-only or proposal-gated query over /acp.
   settle [--url <url>] --workspace <id|name> --session <name> --decision <accept|reject|cancel> [--coordinate <coord>]
@@ -219,6 +225,9 @@ EOF
     if [[ $dry_run != "true" ]] && [[ -f "$state_home/omarchy/agent-local/status.json" || -d "$CONFIG_HOME/omarchy/agent-local/remotes" ]]; then
         PATH="$(augmented_path)" python3 -B "$REPO_ROOT/models/sync_models.py" sync --no-reload || true
     fi
+    if [[ $dry_run != "true" && -f "$DATA_HOME/plurnk/plurnk.db" ]]; then
+        PATH="$(augmented_path)" python3 -B "$REPO_ROOT/skills/sync_usage.py" >/dev/null 2>&1 || true
+    fi
 
     local plugin_dest="$CONFIG_HOME/omarchy/plugins/$PLUGIN_ID"
     if [[ $dry_run == "true" ]]; then
@@ -232,11 +241,12 @@ EOF
             fi
         fi
         if [[ ! -e $plugin_dest ]]; then
-            mkdir -p "$plugin_dest/quickshell" "$plugin_dest/models"
+            mkdir -p "$plugin_dest/quickshell" "$plugin_dest/models" "$plugin_dest/skills"
             cp "$REPO_ROOT/manifest.json" "$REPO_ROOT/LICENSE" "$REPO_ROOT/README.md" "$plugin_dest/"
             cp -r "$REPO_ROOT/quickshell/." "$plugin_dest/quickshell/"
             cp -r "$REPO_ROOT/models/." "$plugin_dest/models/"
-            rm -rf "$plugin_dest/quickshell/__pycache__" "$plugin_dest/models/__pycache__"
+            cp -r "$REPO_ROOT/skills/." "$plugin_dest/skills/"
+            rm -rf "$plugin_dest/quickshell/__pycache__" "$plugin_dest/models/__pycache__" "$plugin_dest/skills/__pycache__"
             printf '%s\n' "$MANAGED_HEADER" >"$plugin_dest/.plurnk-omarchy-managed"
         fi
     fi
@@ -296,6 +306,18 @@ cmd_uninstall() {
     remove_managed_file "$CONFIG_HOME/omarchy/themed/plurnk-term.conf.tpl" "$dry_run"
     remove_managed_file "$CONFIG_HOME/omarchy/icons/papercraft/plurnk.svg.tpl" "$dry_run"
     remove_managed_file "$CONFIG_HOME/omarchy/hooks/theme-set.d/50-plurnk-omarchy.sh" "$dry_run"
+
+    local state_home="${XDG_STATE_HOME:-$HOME/.local/state}"
+    local cache_home="${XDG_CACHE_HOME:-$HOME/.cache}"
+    for generated_json in "$state_home/omarchy/agents/usage/plurnk.json" "$cache_home/omarchy/agent-usage/plurnk-scan.json"; do
+        if [[ -f $generated_json ]]; then
+            if [[ $dry_run == "true" ]]; then
+                printf '[dry-run] rm -f %s\n' "$generated_json"
+            else
+                rm -f "$generated_json"
+            fi
+        fi
+    done
 
     local plugin_dest="$CONFIG_HOME/omarchy/plugins/$PLUGIN_ID"
     if [[ -d $plugin_dest && -f "$plugin_dest/.plurnk-omarchy-managed" ]]; then
@@ -479,6 +501,28 @@ cmd_models() {
     fail "unknown models subcommand: $action (expected: sync, status)"
 }
 
+cmd_skills() {
+    local action="${1:-check}"
+    if [[ $action == "check" ]]; then
+        shift || true
+        PATH="$(augmented_path)" exec python3 -B "$REPO_ROOT/skills/check_skills.py" "$@"
+    fi
+    fail "unknown skills subcommand: $action (expected: check)"
+}
+
+cmd_crash() {
+    PATH="$(augmented_path)" exec python3 -B "$REPO_ROOT/skills/crash_handoff.py" "$@"
+}
+
+cmd_usage() {
+    local action="${1:-sync}"
+    if [[ $action == "sync" ]]; then
+        shift || true
+        PATH="$(augmented_path)" exec python3 -B "$REPO_ROOT/skills/sync_usage.py" "$@"
+    fi
+    fail "unknown usage subcommand: $action (expected: sync)"
+}
+
 subcmd="${1:-}"
 [[ -n $subcmd ]] || { usage; exit 1; }
 shift
@@ -493,6 +537,9 @@ case "$subcmd" in
     web) cmd_web "$@" ;;
     theme) cmd_theme "$@" ;;
     models) cmd_models "$@" ;;
+    skills) cmd_skills "$@" ;;
+    crash) cmd_crash "$@" ;;
+    usage) cmd_usage "$@" ;;
     ask|settle|cancel)
         url_args=()
         if [[ ${1:-} == "--url" ]]; then

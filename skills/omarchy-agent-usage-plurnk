@@ -1,0 +1,25 @@
+#!/usr/bin/python3
+# {§boundary} {§usage-telemetry}
+# omarchy:summary=Print the Plurnk usage record as JSON
+# omarchy:args=[--force] [--limits-only]
+# omarchy:hidden=true
+"""Omarchy `omarchy-agent-usage-plurnk` collector wrapper over `skills/sync_usage.py`."""
+
+import os
+import sys
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+
+
+def main() -> int:
+  here = Path(__file__).resolve().parent
+  candidate = here / "sync_usage.py"
+  if not candidate.is_file():
+    candidate = Path("/usr/share/plurnk-omarchy/skills/sync_usage.py")
+  argv = [sys.executable or "/usr/bin/python3", "-B", str(candidate), "--stdout", *sys.argv[1:]]
+  os.execv(argv[0], argv)
+
+
+if __name__ == "__main__":
+  raise SystemExit(main())

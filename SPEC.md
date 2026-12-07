@@ -9,7 +9,7 @@ Standalone Omarchy Linux integration for Plurnk (`@plurnk/plurnk-service`, `@plu
 | Boundary | Contract |
 |---|---|
 | Public daemon HTTP / ACPv2 | Communicates with `plurnk-service` only over `/acp` (ACPv2 JSON-RPC 2.0 and `_plurnk/action`), `GET /notifications?passive=1` (SSE Watch with `Last-Event-ID`), and `GET /health`. Never imports private `@plurnk/*` source files or opens `plurnk.db` directly; daemon lock inspection reads only the public `$XDG_DATA_HOME/plurnk/plurnk.db.lock` metadata file to avoid waking hibernated sockets. |
-| Public CLI surfaces | Invokes `plurnk` (`plurnk`, `plurnk web`, `plurnk web --app`, `plurnk share`, `plurnk --json`) and `plurnk-service` (`start`, `reload`, `config`, `config check`). |
+| Public CLI surfaces | Invokes `plurnk` (`plurnk`, `plurnk web`, `plurnk web --app`, `plurnk share`, `plurnk --json`) and `plurnk-service` (`start`, `reload`, `usage`, `config`, `config check`). |
 | Zero upstream workarounds | General POSIX, XDG, ANSI, Wayland, or provider mechanisms belong in their owning repositories (`plurnk-service`, `plurnk`, `plurnk-web`, `on_the_money.js`). `plurnk-omarchy` never forks daemon logic or copies secret values into `.env` files. |
 | Directory ownership | Root `manifest.json` + `quickshell/` (Quickshell `omarchy-shell` plugin), `bin/plurnk-omarchy` (idempotent lifecycle CLI), `themed/` (pure color/CSS/SVG `.tpl` assets), `models/` (`omarchy models` local & tailnet provider synchronization), `hooks/` (`~/.config/omarchy/hooks/*.d` scripts), `skills/` (`SKILL.md` conformance and helpers), `packaging/` (`PKGBUILD`, `systemd`, `uwsm`/`environment.d`, Hyprland, menu, and upstream Omarchy patches), `scripts/` (validators), and `test/` (hermetic `node:test` suites). |
 
@@ -101,5 +101,25 @@ Standalone Omarchy Linux integration for Plurnk (`@plurnk/plurnk-service`, `@plu
 | Multi-port local & paired tailnet discovery | Reads `$XDG_STATE_HOME/omarchy/agent-local/status.json` (plus `$XDG_STATE_HOME/omarchy/agent-local/models/<rid>.json`), `$XDG_CONFIG_HOME/omarchy/agent-local/remotes/<host>.json`, and `$XDG_STATE_HOME/omarchy/agent-local/network.json` (honoring per-peer `models` allowlists and `disconnected` exclusions). Declares `omarchy-local` (`PLURNK_MODEL_local_<slug>=omarchy-local/<rid>`, `PLURNK_BASEURL_local_<slug>=<endpoint>`) and `omarchy-peer-<host>` (`PLURNK_MODEL_peer_<host>_<slug>=omarchy-peer-<host>/<rid>`, `PLURNK_BASEURL_...=<endpoint>`), plus convenience aliases `local`, `peer_<host>`, and `omarchy` without clobbering user `PLURNK_MODEL`. |
 | Zero-leakage `*_API_KEY_FILE` credentials | Inspects `$XDG_CONFIG_HOME/omarchy/agent-local/key` and `remotes/<host>.key` strictly via `lstat` (`S_ISREG`, non-symlink, `1..65536` bytes, readable) without opening or logging secret bytes, emitting `PLURNK_PROVIDERS_PROVIDER_<ID>_API_KEY_FILE=<abs-path>`. Malformed, symlinked, or missing non-keyless credential files suppress broken provider declarations and surface actionable diagnostics in `plurnk-omarchy models status`. |
 | Hardware-tuned runtime profiles & live reload | Emits per-alias `PLURNK_PROVIDERS_*_<alias>` knobs tuned to Omarchy's runtimes (`LLAMA_SERVER=1` + `MAX_CONCURRENCY=1` on `llamacpp*`; `MAX_CONCURRENCY=4` on `*-pair`; `MAX_CONCURRENCY=1` on single-node `gufo*`/`basalt*`/`tensorfold*` to preserve prompt-cache RAM; `OUTPUT_BUDGET=25%`, `OUTPUT_FLOOR=8%`, `CONTEXT_WINDOW=<ctx>`, and `REASONING_EFFORTS=low,high,xhigh` on `qwen4-35b-a3b*`). `quickshell/bridge.py` watches Omarchy's model state files and runs `sync_models.py` on transitions, signaling `plurnk-service reload` only when `50-omarchy-models.conf` changed and `plurnk.db.lock` holds a live PID. |
+
+## §skills-conformance 12. Stock Omarchy Skills Conformance (`skills/check_skills.py`)
+
+| Surface | Contract |
+|---|---|
+| `skill://` conformance gate | `skills/check_skills.py` (`plurnk-omarchy skills check`) validates all 7 shipped Omarchy skills (`omarchy`, `omarchy-make-theme`, `omarchy-make-plugin`, `omarchy-make-app`, `omarchy-make-game`, `omarchy-contribute`, `omarchy-diagnose-crash`) across `~/.agents/skills` or `${OMARCHY_PATH:-/usr/share/omarchy}/default/agents/skills`: installer-created root directory symlinks resolve cleanly, `SKILL.md` frontmatter `name` matches directory name (`^[a-z0-9]+(?:-[a-z0-9]+)*$`, `<= 64` chars), `description` is non-blank (`<= 1024` code points), and every supporting resource stays strictly contained inside the canonical skill root without outward symlinks or cycles. |
+| Desktop IPC & `202` proposal gating | `conf.d/10-omarchy-desktop.conf` forwards `OMARCHY_PATH`, `WAYLAND_DISPLAY`, `DISPLAY`, `DBUS_SESSION_BUS_ADDRESS`, and `HYPRLAND_INSTANCE_SIGNATURE` into Plurnk's `sh` executor without synthetic MCP wrappers, while headless desktop-tailoring queries (`~/.config/hypr/*`, `~/.config/omarchy/*`) run under `mode: "review"` (`proposalPolicy: "review"`) so file edits and commands require operator approval in `Panel.qml`. |
+
+## §crash-handoff 13. `systemd-coredump` Crash Diagnosis Handoff (`skills/crash_handoff.py`)
+
+| Surface | Contract |
+|---|---|
+| `coredumpctl` to Plurnk session bridge | `skills/crash_handoff.py` (`plurnk-omarchy crash [<pid>\|--latest] [comm] [exe] [signal]`) extracts bounded `coredumpctl info` metadata (without dumping raw process memory to shared paths), mints a deterministic `crash-<comm>-<pid>` session name (`^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$`), references `skill://omarchy-diagnose-crash/SKILL.md` under `202` `review` policy, and includes `plurnk share --session <session> --format digest-tar` instructions for reproducible upstream bug reports (`--headless` over `/acp` or interactive TUI in `~/Work`). |
+
+## §usage-telemetry 14. `omarchy.agents` Usage & Spend Telemetry (`skills/sync_usage.py`)
+
+| Surface | Contract |
+|---|---|
+| Hibernation-safe `ServiceUsageStatus` projection | `skills/sync_usage.py` (`plurnk-omarchy usage sync` and `skills/omarchy-agent-usage-plurnk`) invokes offline `plurnk-service usage --days=30 --json` (`plurnk-service#1683`, read-only SQLite inspection that never wakes a hibernated `plurnk.socket`), caches scans under `flock` in `$XDG_CACHE_HOME/omarchy/agent-usage/plurnk-scan.json` (`20s` normal, `900s` `--limits-only`, `0s` `--force`, invalidated on `plurnk.db` / `plurnk.db-wal` change), and atomically writes Omarchy's `schemaVersion: 1` display record (`id: "plurnk"`, `name: "Plurnk"`, `modelUsage`, `recentDays`, `activeDates`, `todayTokensByModel`, and 30-day `spend`) into `$XDG_STATE_HOME/omarchy/agents/usage/plurnk.json` (`0644`). Unused installations emit `ready: false` with zeroed counters so `omarchy.agents` hides them cleanly. |
+
 
 

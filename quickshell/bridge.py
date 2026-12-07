@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-# {§boundary} {§watch-bridge} {§proposal-panel} {§headless-service} {§local-models}
+# {§boundary} {§watch-bridge} {§proposal-panel} {§headless-service} {§local-models} {§usage-telemetry}
 """Public Watch SSE and ACPv2 WebSocket bridge for the plurnk.omarchy Quickshell plugin.
 
 Consumes exclusively public Plurnk contracts (`GET /notifications?passive=1` and
@@ -872,6 +872,33 @@ def run_models_sync_once() -> None:
         pass
 
 
+def plurnk_db_fingerprint() -> tuple[Any, ...] | None:
+    data_home = os.environ.get("XDG_DATA_HOME") or os.path.join(Path.home(), ".local", "share")
+    data_dir = Path(data_home) / "plurnk"
+    db_sig = _stat_sig(data_dir / "plurnk.db")
+    if db_sig is None:
+        return None
+    wal_sig = _stat_sig(data_dir / "plurnk.db-wal")
+    return (db_sig, wal_sig)
+
+
+def run_usage_sync_once() -> None:
+    sibling_script = Path(__file__).resolve().parent.parent / "skills" / "sync_usage.py"
+    cmd: list[str] | None = None
+    if sibling_script.is_file():
+        cmd = [sys.executable or "python3", "-B", str(sibling_script)]
+    else:
+        cli = shutil.which("plurnk-omarchy")
+        if cli:
+            cmd = [cli, "usage", "sync"]
+    if cmd is None:
+        return
+    try:
+        subprocess.run(cmd, capture_output=True, text=True, timeout=15.0, check=False)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
 def run_watch(daemon_url: str, lock_path: Path, always_connect: bool) -> int:
     state = WatchState()
     out_lock = threading.Lock()
@@ -879,18 +906,28 @@ def run_watch(daemon_url: str, lock_path: Path, always_connect: bool) -> int:
     force_connect_once = threading.Event()
     stop_event = threading.Event()
 
-    def watch_omarchy_models() -> None:
-        last_fp: tuple[Any, ...] | None = None
+    def watch_sideband_sync() -> None:
+        last_models_fp: tuple[Any, ...] | None = None
+        last_db_fp: tuple[Any, ...] | None = None
+        last_usage_sync_mono = -60.0
         while not stop_event.is_set():
-            fp = omarchy_models_fingerprint()
-            if fp != last_fp:
-                if fp is not None or last_fp is not None:
+            models_fp = omarchy_models_fingerprint()
+            if models_fp != last_models_fp:
+                if models_fp is not None or last_models_fp is not None:
                     run_models_sync_once()
-                last_fp = fp
+                last_models_fp = models_fp
+
+            db_fp = plurnk_db_fingerprint()
+            now_mono = time.monotonic()
+            if db_fp is not None and db_fp != last_db_fp and (now_mono - last_usage_sync_mono) >= 20.0:
+                run_usage_sync_once()
+                last_db_fp = db_fp
+                last_usage_sync_mono = now_mono
+
             stop_event.wait(timeout=2.5)
 
-    models_thread = threading.Thread(target=watch_omarchy_models, daemon=True)
-    models_thread.start()
+    sideband_thread = threading.Thread(target=watch_sideband_sync, daemon=True)
+    sideband_thread.start()
 
     def handle_stdin() -> None:
         for raw_line in sys.stdin:
