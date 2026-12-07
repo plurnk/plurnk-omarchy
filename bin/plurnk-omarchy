@@ -203,13 +203,16 @@ PLURNK_CLIENT_NOTIFY=1
 PLURNK_SERVICE_UPDATEABLE=0
 EOF
 )
+    local hypr_lua_content
     hypr_content="$MANAGED_HEADER"$'\n'"$(cat "$REPO_ROOT/packaging/hypr/plurnk-windowrules.conf")"
+    hypr_lua_content="-- Managed by plurnk-omarchy. Do not edit manually; run 'plurnk-omarchy install --force' to refresh."$'\n'"$(cat "$REPO_ROOT/packaging/hypr/plurnk-windowrules.lua")"
 
     write_managed_file 0644 "$systemd_dir/plurnk.service" "$service_content" "$dry_run" "$force"
     write_managed_file 0644 "$systemd_dir/plurnk.socket" "$socket_content" "$dry_run" "$force"
     write_managed_file 0644 "$systemd_dir/plurnk.service.d/omarchy.conf" "$dropin_content" "$dry_run" "$force"
     write_managed_file 0600 "$CONFIG_HOME/plurnk/conf.d/10-omarchy-desktop.conf" "$confd_content" "$dry_run" "$force"
     write_managed_file 0600 "$CONFIG_HOME/environment.d/50-plurnk-omarchy.conf" "$envd_content" "$dry_run" "$force"
+    write_managed_file 0644 "$CONFIG_HOME/hypr/plurnk-windowrules.lua" "$hypr_lua_content" "$dry_run" "$force"
     write_managed_file 0644 "$CONFIG_HOME/hypr/plurnk-windowrules.conf" "$hypr_content" "$dry_run" "$force"
     write_managed_file 0644 "$CONFIG_HOME/omarchy/themed/plurnk-web.css.tpl" "$(cat "$REPO_ROOT/themed/plurnk-web.css.tpl")" "$dry_run" "$force"
     write_managed_file 0644 "$CONFIG_HOME/omarchy/themed/plurnk-term.conf.tpl" "$(cat "$REPO_ROOT/themed/plurnk-term.conf.tpl")" "$dry_run" "$force"
@@ -304,6 +307,7 @@ cmd_uninstall() {
     remove_managed_file "$CONFIG_HOME/plurnk/conf.d/50-omarchy-models.conf" "$dry_run"
     remove_managed_file "$CONFIG_HOME/plurnk/theme.css" "$dry_run"
     remove_managed_file "$CONFIG_HOME/environment.d/50-plurnk-omarchy.conf" "$dry_run"
+    remove_managed_file "$CONFIG_HOME/hypr/plurnk-windowrules.lua" "$dry_run"
     remove_managed_file "$CONFIG_HOME/hypr/plurnk-windowrules.conf" "$dry_run"
     remove_managed_file "$CONFIG_HOME/omarchy/themed/plurnk-web.css.tpl" "$dry_run"
     remove_managed_file "$CONFIG_HOME/omarchy/themed/plurnk-term.conf.tpl" "$dry_run"
