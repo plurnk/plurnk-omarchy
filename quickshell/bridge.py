@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-# {§boundary} {§watch-bridge} {§proposal-panel} {§headless-service}
+# {§boundary} {§watch-bridge} {§proposal-panel} {§headless-service} {§local-models}
 """Public Watch SSE and ACPv2 WebSocket bridge for the plurnk.omarchy Quickshell plugin.
 
 Consumes exclusively public Plurnk contracts (`GET /notifications?passive=1` and
@@ -17,9 +17,11 @@ import http.client
 import json
 import os
 import random
+import shutil
 import socket
 import ssl
 import struct
+import subprocess
 import sys
 import threading
 import time
@@ -812,12 +814,83 @@ def emit_json(payload: dict[str, Any], lock: threading.Lock) -> None:
         sys.stdout.flush()
 
 
+def _stat_sig(path: Path) -> tuple[int, int] | None:
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return None
+    return (st.st_mtime_ns, st.st_size)
+
+
+def omarchy_models_fingerprint() -> tuple[Any, ...] | None:
+    state_home = os.environ.get("XDG_STATE_HOME") or os.path.join(Path.home(), ".local", "state")
+    config_home = os.environ.get("XDG_CONFIG_HOME") or os.path.join(Path.home(), ".config")
+    state_dir = Path(state_home) / "omarchy" / "agent-local"
+    config_dir = Path(config_home) / "omarchy" / "agent-local"
+
+    items: list[tuple[str, tuple[int, int] | None]] = []
+    any_present = False
+    for label, candidate in (
+        ("status", state_dir / "status.json"),
+        ("network", state_dir / "network.json"),
+        ("key", config_dir / "key"),
+    ):
+        sig = _stat_sig(candidate)
+        if sig is not None:
+            any_present = True
+        items.append((label, sig))
+
+    remotes_dir = config_dir / "remotes"
+    if remotes_dir.is_dir():
+        try:
+            for name in sorted(os.listdir(remotes_dir)):
+                if name.endswith(".json") or name.endswith(".key"):
+                    sig = _stat_sig(remotes_dir / name)
+                    if sig is not None:
+                        any_present = True
+                    items.append((f"remote:{name}", sig))
+        except OSError:
+            pass
+
+    return tuple(items) if any_present else None
+
+
+def run_models_sync_once() -> None:
+    sibling_script = Path(__file__).resolve().parent.parent / "models" / "sync_models.py"
+    cmd: list[str] | None = None
+    if sibling_script.is_file():
+        cmd = [sys.executable or "python3", "-B", str(sibling_script), "sync"]
+    else:
+        cli = shutil.which("plurnk-omarchy")
+        if cli:
+            cmd = [cli, "models", "sync"]
+    if cmd is None:
+        return
+    try:
+        subprocess.run(cmd, capture_output=True, text=True, timeout=10.0, check=False)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
 def run_watch(daemon_url: str, lock_path: Path, always_connect: bool) -> int:
     state = WatchState()
     out_lock = threading.Lock()
     wake_event = threading.Event()
     force_connect_once = threading.Event()
     stop_event = threading.Event()
+
+    def watch_omarchy_models() -> None:
+        last_fp: tuple[Any, ...] | None = None
+        while not stop_event.is_set():
+            fp = omarchy_models_fingerprint()
+            if fp != last_fp:
+                if fp is not None or last_fp is not None:
+                    run_models_sync_once()
+                last_fp = fp
+            stop_event.wait(timeout=2.5)
+
+    models_thread = threading.Thread(target=watch_omarchy_models, daemon=True)
+    models_thread.start()
 
     def handle_stdin() -> None:
         for raw_line in sys.stdin:

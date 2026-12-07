@@ -27,7 +27,7 @@ package() {
     cd "$srcdir/$pkgname-$pkgver"
 
     install -d "$pkgdir/usr/share/$pkgname"
-    cp -r manifest.json SPEC.md README.md bin quickshell themed hooks skills packaging "$pkgdir/usr/share/$pkgname/"
+    cp -r manifest.json SPEC.md README.md bin quickshell themed models hooks skills packaging "$pkgdir/usr/share/$pkgname/"
 
     install -d "$pkgdir/usr/bin"
     cat >"$pkgdir/usr/bin/plurnk-omarchy" <<'EOF'
