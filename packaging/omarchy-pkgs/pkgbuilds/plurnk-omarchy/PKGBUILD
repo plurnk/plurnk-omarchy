@@ -1,8 +1,8 @@
 # Maintainer: The Omarchy Authors
 # {§packaging-lifecycle} Arch Linux / omarchy-pkgs packaging recipe for plurnk-omarchy.
-_commit=9f31382d3ce71666be9bb89d6e30463cb53c5784
+_commit=ca5157681cb38edba9249550f40c6e29f2c5dae9
 pkgname=plurnk-omarchy
-pkgver=0.1.0.r33.g9f31382
+pkgver=0.1.0.r35.gca51576
 pkgrel=1
 pkgdesc="Omarchy Linux Quickshell, systemd socket hibernation, and launcher integration for Plurnk"
 arch=('any')
@@ -39,7 +39,7 @@ package() {
 
   install -dm755 "${pkgdir}/usr/share/${pkgname}"
   cp -a --no-preserve=ownership \
-    manifest.json SPEC.md README.md bin quickshell themed models hooks skills packaging scripts \
+    LICENSE manifest.json SPEC.md README.md bin quickshell themed models hooks skills packaging scripts \
     "${pkgdir}/usr/share/${pkgname}/"
   find "${pkgdir}/usr/share/${pkgname}" -type d -exec chmod 0755 {} +
 

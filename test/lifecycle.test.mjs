@@ -255,7 +255,7 @@ describe("plurnk-omarchy lifecycle and launcher CLI ({Â§packaging-lifecycle}, {Â
         assert.match(pkgA, /depends=\('plurnk' 'bash' 'jq' 'python' 'systemd'\)/);
         assert.match(pkgA, /source=\("git\+https:\/\/github\.com\/plurnk\/plurnk-omarchy\.git#commit=\$\{_commit}"\)/);
         assert.match(pkgA, /cp -a --no-preserve=ownership/);
-        assert.match(pkgA, /manifest\.json SPEC\.md README\.md bin quickshell themed models hooks skills packaging scripts/);
+        assert.match(pkgA, /LICENSE manifest\.json SPEC\.md README\.md bin quickshell themed models hooks skills packaging scripts/);
         assert.match(pkgA, /\/usr\/share\/applications\/omarchy-agent-plurnk\.desktop/);
         assert.match(pkgA, /\/usr\/lib\/systemd\/user\/plurnk\.service\.d\/10-plurnk-omarchy\.conf/);
         assert.match(pkgA, /\/usr\/lib\/environment\.d\/50-plurnk-omarchy\.conf/);
@@ -263,8 +263,18 @@ describe("plurnk-omarchy lifecycle and launcher CLI ({Â§packaging-lifecycle}, {Â
         const sandbox = await mkdtemp(join(tmpdir(), "plurnk-omarchy-pkg-validate-"));
         try {
             const pkgShare = join(sandbox, "usr/share/plurnk-omarchy");
+            const home = join(sandbox, "home");
+            const binDir = join(sandbox, "bin");
+            const unitDir = join(sandbox, "units");
             await mkdir(pkgShare, { recursive: true });
+            await mkdir(binDir, { recursive: true });
+            await mkdir(unitDir, { recursive: true });
+            await makeFakeBin(binDir, "plurnk", "exit 0");
+            await makeFakeBin(binDir, "plurnk-service", "exit 0");
+            await writeFile(join(unitDir, "plurnk.service"), "[Unit]\n[Service]\nExecStart=/usr/bin/plurnk-service start\n");
+            await writeFile(join(unitDir, "plurnk.socket"), "[Socket]\nListenStream=127.0.0.1:1066\n");
             const items = [
+                "LICENSE",
                 "manifest.json",
                 "SPEC.md",
                 "README.md",
@@ -282,6 +292,19 @@ describe("plurnk-omarchy lifecycle and launcher CLI ({Â§packaging-lifecycle}, {Â
             }
             const out = execFileSync(join(pkgShare, "bin/plurnk-omarchy"), ["validate"], { encoding: "utf8" });
             assert.match(out, /omarchy-plugin-validate: ok/);
+            execFileSync(join(pkgShare, "bin/plurnk-omarchy"), ["install", "--no-systemctl"], {
+                env: {
+                    ...process.env,
+                    HOME: home,
+                    XDG_CONFIG_HOME: join(home, ".config"),
+                    XDG_DATA_HOME: join(home, ".local/share"),
+                    XDG_STATE_HOME: join(home, ".local/state"),
+                    PLURNK_SERVICE_UNIT_DIR: unitDir,
+                    PATH: `${binDir}:${process.env.PATH ?? ""}`,
+                },
+                encoding: "utf8",
+            });
+            assert.equal(existsSync(join(home, ".config/omarchy/plugins/plurnk.omarchy/LICENSE")), true);
         } finally {
             await rm(sandbox, { recursive: true, force: true });
         }
