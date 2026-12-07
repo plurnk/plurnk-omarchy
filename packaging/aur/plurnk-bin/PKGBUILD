@@ -6,10 +6,12 @@ pkgname=plurnk-bin
 pkgver=12.0.0
 pkgrel=1
 pkgdesc="Plurnk terminal, web, and ACPv2 agentic coding environment (prebuilt npm release)"
-arch=('x86_64' 'aarch64')
+arch=('x86_64' 'aarch64' 'riscv64' 'loong64')
 url="https://github.com/plurnk/plurnk"
 license=('MIT' 'Apache-2.0')
-depends=('nodejs>=26' 'glibc' 'gcc-libs' 'libxcb')
+depends=('nodejs>=26' 'glibc' 'gcc-libs')
+depends_x86_64=('libxcb')
+depends_aarch64=('libxcb')
 makedepends=('npm')
 optdepends=(
   'plurnk-omarchy: Omarchy Quickshell bar widget, theme sync, and local model integration'
@@ -24,15 +26,20 @@ sha256sums=('57cb328ca88724e694256913ecb8313267b65a95ce6d8ea6e675c746539cd507')
 noextract=("plurnk-${pkgver}.tgz")
 
 package() {
-  local _arch=x64
-  if [[ $CARCH == "aarch64" ]]; then
-    _arch=arm64
-  fi
+  local _arch
+  case "$CARCH" in
+    x86_64) _arch=x64 ;;
+    aarch64) _arch=arm64 ;;
+    riscv64) _arch=riscv64 ;;
+    loong64) _arch=loong64 ;;
+    *) _arch="$CARCH" ;;
+  esac
 
   # Install outside /usr/lib/node_modules so package-managed files stay isolated
   # from user npm state while --prefer-dedupe collapses shared @plurnk/* deps.
   local _root="${pkgdir}/usr/lib/plurnk"
   npm install --global --ignore-scripts --omit=dev --prefer-dedupe --no-audit --no-fund \
+    --os=linux --cpu="${_arch}" --libc=glibc \
     --cache "${srcdir}/npm-cache" --prefix "${_root}" "${srcdir}/plurnk-${pkgver}.tgz"
   rm -rf "${_root:?}/bin" "${_root:?}/etc"
 
