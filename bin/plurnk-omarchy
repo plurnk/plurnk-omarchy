@@ -5,7 +5,8 @@
 set -euo pipefail
 
 MANAGED_HEADER="# Managed by plurnk-omarchy — do not edit by hand unless removing this header."
-SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+SOURCE_PATH=$(readlink -f "${BASH_SOURCE[0]}" 2>/dev/null || printf '%s' "${BASH_SOURCE[0]}")
+SCRIPT_DIR=$(cd -- "$(dirname -- "$SOURCE_PATH")" && pwd)
 REPO_ROOT=$(cd -- "$SCRIPT_DIR/.." && pwd)
 
 CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
@@ -241,13 +242,14 @@ EOF
             fi
         fi
         if [[ ! -e $plugin_dest ]]; then
-            mkdir -p "$plugin_dest/bin" "$plugin_dest/quickshell" "$plugin_dest/models" "$plugin_dest/skills"
+            mkdir -p "$plugin_dest/bin" "$plugin_dest/quickshell" "$plugin_dest/themed" "$plugin_dest/models" "$plugin_dest/skills"
             cp "$REPO_ROOT/manifest.json" "$REPO_ROOT/LICENSE" "$REPO_ROOT/README.md" "$plugin_dest/"
             cp -r "$REPO_ROOT/bin/." "$plugin_dest/bin/"
             cp -r "$REPO_ROOT/quickshell/." "$plugin_dest/quickshell/"
+            cp -r "$REPO_ROOT/themed/." "$plugin_dest/themed/"
             cp -r "$REPO_ROOT/models/." "$plugin_dest/models/"
             cp -r "$REPO_ROOT/skills/." "$plugin_dest/skills/"
-            rm -rf "$plugin_dest/quickshell/__pycache__" "$plugin_dest/models/__pycache__" "$plugin_dest/skills/__pycache__"
+            rm -rf "$plugin_dest/quickshell/__pycache__" "$plugin_dest/themed/__pycache__" "$plugin_dest/models/__pycache__" "$plugin_dest/skills/__pycache__"
             printf '%s\n' "$MANAGED_HEADER" >"$plugin_dest/.plurnk-omarchy-managed"
         fi
     fi
