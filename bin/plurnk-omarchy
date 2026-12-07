@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# {§boundary} {§packaging-lifecycle} {§agent-launcher} {§headless-service} {§theme-sync} {§papercraft-icon}
+# {§boundary} {§packaging-lifecycle} {§agent-launcher} {§headless-service} {§theme-sync} {§papercraft-icon} {§local-models}
 # Standalone Omarchy lifecycle, packaging, and launcher integration CLI for Plurnk.
 
 set -euo pipefail
@@ -40,6 +40,10 @@ Commands:
       Open Plurnk Web standalone app window (or browser tab with --browser).
   theme sync [--colors-file <path>] [--radius <px>] [--no-reload] [--force] [--audit-json]
       Synthesize WCAG AA Plurnk Web theme.css + PLURNK_WEB_THEME_COLOR from Omarchy colors.toml.
+  models sync [--no-reload] [--dry-run] [--force] [--json]
+      Synchronize Omarchy local and paired tailnet text models into conf.d/50-omarchy-models.conf.
+  models status [--json]
+      Inspect discovered Omarchy local and tailnet routes, aliases, and runtime state.
   ask [--url <url>] [--mode read-only|review] [--cwd <dir>] [--workspace <name>] [--session <name>] <prompt>
       Dispatch a headless read-only or proposal-gated query over /acp.
   settle [--url <url>] --workspace <id|name> --session <name> --decision <accept|reject|cancel> [--coordinate <coord>]
@@ -207,10 +211,13 @@ EOF
 
     local state_home="${XDG_STATE_HOME:-$HOME/.local/state}"
     if [[ $dry_run != "true" && -f "$state_home/omarchy/current/theme/colors.toml" ]]; then
-        PATH="$(augmented_path)" python3 "$REPO_ROOT/themed/sync_theme.py" --no-reload || true
+        PATH="$(augmented_path)" python3 -B "$REPO_ROOT/themed/sync_theme.py" --no-reload || true
         if command -v omarchy-theme-set-icons >/dev/null 2>&1; then
             omarchy-theme-set-icons >/dev/null 2>&1 || true
         fi
+    fi
+    if [[ $dry_run != "true" ]] && [[ -f "$state_home/omarchy/agent-local/status.json" || -d "$CONFIG_HOME/omarchy/agent-local/remotes" ]]; then
+        PATH="$(augmented_path)" python3 -B "$REPO_ROOT/models/sync_models.py" sync --no-reload || true
     fi
 
     local plugin_dest="$CONFIG_HOME/omarchy/plugins/$PLUGIN_ID"
@@ -225,10 +232,11 @@ EOF
             fi
         fi
         if [[ ! -e $plugin_dest ]]; then
-            mkdir -p "$plugin_dest/quickshell"
+            mkdir -p "$plugin_dest/quickshell" "$plugin_dest/models"
             cp "$REPO_ROOT/manifest.json" "$REPO_ROOT/LICENSE" "$REPO_ROOT/README.md" "$plugin_dest/"
             cp -r "$REPO_ROOT/quickshell/." "$plugin_dest/quickshell/"
-            rm -rf "$plugin_dest/quickshell/__pycache__"
+            cp -r "$REPO_ROOT/models/." "$plugin_dest/models/"
+            rm -rf "$plugin_dest/quickshell/__pycache__" "$plugin_dest/models/__pycache__"
             printf '%s\n' "$MANAGED_HEADER" >"$plugin_dest/.plurnk-omarchy-managed"
         fi
     fi
@@ -280,6 +288,7 @@ cmd_uninstall() {
     remove_managed_file "$systemd_dir/plurnk.service" "$dry_run"
     remove_managed_file "$CONFIG_HOME/plurnk/conf.d/10-omarchy-desktop.conf" "$dry_run"
     remove_managed_file "$CONFIG_HOME/plurnk/conf.d/20-omarchy-theme.conf" "$dry_run"
+    remove_managed_file "$CONFIG_HOME/plurnk/conf.d/50-omarchy-models.conf" "$dry_run"
     remove_managed_file "$CONFIG_HOME/plurnk/theme.css" "$dry_run"
     remove_managed_file "$CONFIG_HOME/environment.d/50-plurnk-omarchy.conf" "$dry_run"
     remove_managed_file "$CONFIG_HOME/hypr/plurnk-windowrules.conf" "$dry_run"
@@ -456,9 +465,18 @@ cmd_theme() {
     local action="${1:-sync}"
     if [[ $action == "sync" ]]; then
         shift || true
-        PATH="$(augmented_path)" exec python3 "$REPO_ROOT/themed/sync_theme.py" "$@"
+        PATH="$(augmented_path)" exec python3 -B "$REPO_ROOT/themed/sync_theme.py" "$@"
     fi
     fail "unknown theme subcommand: $action (expected: sync)"
+}
+
+cmd_models() {
+    local action="${1:-sync}"
+    if [[ $action == "sync" || $action == "status" ]]; then
+        shift || true
+        PATH="$(augmented_path)" exec python3 -B "$REPO_ROOT/models/sync_models.py" "$action" "$@"
+    fi
+    fail "unknown models subcommand: $action (expected: sync, status)"
 }
 
 subcmd="${1:-}"
@@ -474,6 +492,7 @@ case "$subcmd" in
     prompt) cmd_prompt "$@" ;;
     web) cmd_web "$@" ;;
     theme) cmd_theme "$@" ;;
+    models) cmd_models "$@" ;;
     ask|settle|cancel)
         url_args=()
         if [[ ${1:-} == "--url" ]]; then

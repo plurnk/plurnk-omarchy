@@ -10,8 +10,9 @@ daemon (`:1066` `/acp`, `/notifications?passive=1`, `/health`), CLI (`plurnk`,
 | Path | Purpose |
 |---|---|
 | `manifest.json`, `quickshell/` | First-class `omarchy-shell` Quickshell plugin (`plurnk.omarchy`: bar widget, `202` proposal review panel, and headless OS agent service) |
-| `bin/plurnk-omarchy` | Non-destructive lifecycle CLI (`install`, `uninstall`, `status`, `validate`, `launch`, `prompt`, `web`, `theme sync`, `ask`, `settle`, `cancel`) |
+| `bin/plurnk-omarchy` | Non-destructive lifecycle CLI (`install`, `uninstall`, `status`, `validate`, `launch`, `prompt`, `web`, `theme sync`, `models sync`, `models status`, `ask`, `settle`, `cancel`) |
 | `themed/`, `hooks/` | Omarchy `colors.toml` / `.svg.tpl` templates and `theme-set.d` live-reload hooks |
+| `models/` | Zero-copy `omarchy models` local & tailnet provider synchronization (`conf.d/50-omarchy-models.conf`) |
 | `skills/` | Omarchy `SKILL.md` conformance and crash-diagnosis workflow helpers |
 | `packaging/` | Arch/AUR `PKGBUILD`, `plurnk.socket` scale-to-zero drop-in, `uwsm` `environment.d` template, Hyprland window rules, `omarchy-menu.jsonc` extension, and upstream `omacom/omarchy` patch |
 | `SPEC.md`, `scripts/`, `test/` | Authoritative tagged contract, zero-symlink validators, and hermetic `node:test` verification suite |

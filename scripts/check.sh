@@ -19,7 +19,7 @@ for f in hooks/* hooks/*.d/* skills/*; do
 done
 shellcheck -x "${shell_files[@]}"
 
-for py in quickshell/*.py themed/*.py skills/*.py; do
+for py in quickshell/*.py themed/*.py models/*.py skills/*.py; do
     [[ -f $py ]] || continue
     python3 -m py_compile "$py"
     rm -rf "$(dirname "$py")/__pycache__"
