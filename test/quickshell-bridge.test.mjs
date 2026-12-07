@@ -252,10 +252,18 @@ describe("quickshell Watch SSE bridge, 202 proposal settlement, and headless ser
 
             createWsReader(socket, (msg) => {
                 if (msg.method === "initialize") {
+                    if (!msg.params?.info || typeof msg.params.info.name !== "string") {
+                        socket.write(encodeWsText({ jsonrpc: "2.0", id: msg.id, error: { code: -32602, message: "missing params.info" } }));
+                        return;
+                    }
                     socket.write(encodeWsText({ jsonrpc: "2.0", id: msg.id, result: { protocolVersion: 2 } }));
                     return;
                 }
                 if (msg.method === "session/resume") {
+                    if (typeof msg.params?.cwd !== "string" || !msg.params.cwd.startsWith("/")) {
+                        socket.write(encodeWsText({ jsonrpc: "2.0", id: msg.id, error: { code: -32602, message: "missing params.cwd" } }));
+                        return;
+                    }
                     const sid = msg.params.sessionId;
                     if (msg.params._meta?.plurnk?.control) {
                         socket.write(
@@ -278,11 +286,15 @@ describe("quickshell Watch SSE bridge, 202 proposal settlement, and headless ser
                     return;
                 }
                 if (msg.method === "session/cancel") {
+                    assert.equal(msg.id, undefined, "ACPv2 session/cancel must be a JSON-RPC notification");
                     cancelledSessions.push(msg.params.sessionId);
-                    socket.write(encodeWsText({ jsonrpc: "2.0", id: msg.id, result: {} }));
                     return;
                 }
                 if (msg.method === "session/new") {
+                    if (typeof msg.params?.cwd !== "string" || !msg.params.cwd.startsWith("/")) {
+                        socket.write(encodeWsText({ jsonrpc: "2.0", id: msg.id, error: { code: -32602, message: "missing params.cwd" } }));
+                        return;
+                    }
                     socket.write(encodeWsText({ jsonrpc: "2.0", id: msg.id, result: { sessionId: "1#headless1" } }));
                     return;
                 }
