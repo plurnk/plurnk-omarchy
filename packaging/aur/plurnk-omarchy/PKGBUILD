@@ -1,7 +1,7 @@
-# Maintainer: Plurnk Contributors <https://github.com/plurnk/plurnk-omarchy>
+# Maintainer: Matt Parrott <wikitopian@pm.me>
 # {§packaging-lifecycle} Arch User Repository (AUR) release recipe for plurnk-omarchy.
 pkgname=plurnk-omarchy
-pkgver=0.1.1
+pkgver=0.1.2
 pkgrel=1
 pkgdesc="Omarchy Linux Quickshell, systemd socket hibernation, and launcher integration for Plurnk"
 arch=('any')
