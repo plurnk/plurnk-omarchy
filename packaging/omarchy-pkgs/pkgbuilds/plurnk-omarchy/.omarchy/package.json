@@ -6,7 +6,7 @@
     "watch": {
       "git_branch": "https://github.com/plurnk/plurnk-omarchy.git",
       "branch": "main",
-      "version": "0.1.0.r{count}.g{commit:.7}",
+      "version": "0.1.1.r{count}.g{commit:.7}",
       "variables": {
         "_commit": "{commit}"
       }
