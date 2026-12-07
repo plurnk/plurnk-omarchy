@@ -125,8 +125,12 @@ Item {
     launcherProcess.running = true
   }
 
+  function resolveCliBinary() {
+    return "if [[ -x \"" + root.cliPath + "\" ]]; then exec \"" + root.cliPath + "\" \"$@\"; else exec plurnk-omarchy \"$@\"; fi"
+  }
+
   function openTerminal(workspaceName, sessionName) {
-    var args = ["plurnk-omarchy", "launch"]
+    var args = ["bash", "-c", root.resolveCliBinary(), "plurnk-omarchy", "launch"]
     if (sessionName) {
       args.push("--session")
       args.push(String(sessionName))
@@ -140,7 +144,7 @@ Item {
   }
 
   function openWeb(workspaceName, sessionName) {
-    var args = ["plurnk-omarchy", "web"]
+    var args = ["bash", "-c", root.resolveCliBinary(), "plurnk-omarchy", "web"]
     if (workspaceName) {
       args.push("--workspace")
       args.push(String(workspaceName))
@@ -157,7 +161,8 @@ Item {
       "bash",
       "-c",
       "cwd=$(hyprctl activewindow -j 2>/dev/null | jq -r '.pid // empty' | xargs -r -I{} readlink -f /proc/{}/cwd 2>/dev/null || true); "
-      + "if [[ -n \"$cwd\" && -d \"$cwd\" ]]; then cd \"$cwd\"; fi; exec plurnk-omarchy launch"
+      + "if [[ -n \"$cwd\" && -d \"$cwd\" ]]; then cd \"$cwd\"; fi; "
+      + "if [[ -x \"" + root.cliPath + "\" ]]; then exec \"" + root.cliPath + "\" launch; else exec plurnk-omarchy launch; fi"
     ])
   }
 

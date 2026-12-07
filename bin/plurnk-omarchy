@@ -241,8 +241,9 @@ EOF
             fi
         fi
         if [[ ! -e $plugin_dest ]]; then
-            mkdir -p "$plugin_dest/quickshell" "$plugin_dest/models" "$plugin_dest/skills"
+            mkdir -p "$plugin_dest/bin" "$plugin_dest/quickshell" "$plugin_dest/models" "$plugin_dest/skills"
             cp "$REPO_ROOT/manifest.json" "$REPO_ROOT/LICENSE" "$REPO_ROOT/README.md" "$plugin_dest/"
+            cp -r "$REPO_ROOT/bin/." "$plugin_dest/bin/"
             cp -r "$REPO_ROOT/quickshell/." "$plugin_dest/quickshell/"
             cp -r "$REPO_ROOT/models/." "$plugin_dest/models/"
             cp -r "$REPO_ROOT/skills/." "$plugin_dest/skills/"
