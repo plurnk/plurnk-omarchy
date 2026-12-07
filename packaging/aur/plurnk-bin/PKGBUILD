@@ -1,4 +1,4 @@
-# Maintainer: Plurnk Contributors <https://github.com/plurnk/plurnk-omarchy>
+# Maintainer: Matt Parrott <wikitopian@pm.me>
 # {§packaging-lifecycle} Arch User Repository (AUR) recipe for Plurnk CLI & daemon.
 # Named plurnk-bin per AUR submission guidelines because the npm release archive
 # ships prebuilt JavaScript and ABI-stable N-API prebuilds (zero node-gyp build).

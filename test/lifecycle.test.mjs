@@ -241,6 +241,7 @@ describe("plurnk-omarchy lifecycle and launcher CLI ({Â§packaging-lifecycle}, {Â
 
         const aurBin = await readFile(join(REPO_ROOT, "packaging/aur/plurnk-bin/PKGBUILD"), "utf8");
         const aurBinSrcinfo = await readFile(join(REPO_ROOT, "packaging/aur/plurnk-bin/.SRCINFO"), "utf8");
+        assert.match(aurBin, /^# Maintainer: Matt Parrott <wikitopian@pm\.me>$/m);
         assert.match(aurBin, /^pkgname=plurnk-bin$/m);
         assert.match(aurBin, /^pkgver=12\.0\.0$/m);
         assert.match(aurBin, /provides=\("plurnk=\$\{pkgver}" 'plurnk-service'\)/);
@@ -278,12 +279,13 @@ describe("plurnk-omarchy lifecycle and launcher CLI ({Â§packaging-lifecycle}, {Â
 
         const aurOmarchy = await readFile(join(REPO_ROOT, "packaging/aur/plurnk-omarchy/PKGBUILD"), "utf8");
         const aurOmarchySrcinfo = await readFile(join(REPO_ROOT, "packaging/aur/plurnk-omarchy/.SRCINFO"), "utf8");
+        assert.match(aurOmarchy, /^# Maintainer: Matt Parrott <wikitopian@pm\.me>$/m);
         assert.match(aurOmarchy, /^pkgname=plurnk-omarchy$/m);
-        assert.match(aurOmarchy, /^pkgver=0\.1\.1$/m);
+        assert.match(aurOmarchy, /^pkgver=0\.1\.2$/m);
         assert.match(aurOmarchy, /checkdepends=\('nodejs>=26' 'shellcheck'\)/);
         assert.match(aurOmarchy, /source=\("git\+https:\/\/github\.com\/plurnk\/plurnk-omarchy\.git#tag=v\$\{pkgver}"\)/);
         assert.match(aurOmarchySrcinfo, /pkgbase = plurnk-omarchy/);
-        assert.match(aurOmarchySrcinfo, /pkgver = 0\.1\.1/);
+        assert.match(aurOmarchySrcinfo, /pkgver = 0\.1\.2/);
 
         const sandbox = await mkdtemp(join(tmpdir(), "plurnk-omarchy-pkg-validate-"));
         try {
