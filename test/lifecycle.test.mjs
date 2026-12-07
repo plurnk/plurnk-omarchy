@@ -230,12 +230,23 @@ describe("plurnk-omarchy lifecycle and launcher CLI ({Â§packaging-lifecycle}, {Â
         assert.match(pkgbuild, /^arch=\('x86_64' 'aarch64'\)$/m);
         assert.match(pkgbuild, /depends=\('nodejs>=26' 'glibc' 'gcc-libs' 'libxcb'\)/);
         assert.match(pkgbuild, /provides=\('plurnk-service'\)/);
+        assert.match(pkgbuild, /conflicts=\('plurnk-bin' 'plurnk-git'\)/);
         assert.doesNotMatch(pkgbuild, /'SKIP'/);
         assert.match(pkgbuild, /sha256sums=\('57cb328ca88724e694256913ecb8313267b65a95ce6d8ea6e675c746539cd507'\)/);
         assert.match(pkgbuild, /PLURNK_SERVICE_UPDATEABLE=/);
         assert.match(pkgbuild, /\/usr\/share\/icons\/hicolor\/symbolic\/apps\/plurnk-symbolic\.svg/);
         assert.match(pkgbuild, /\/usr\/lib\/systemd\/user\/plurnk\.socket/);
+        assert.match(pkgbuild, /find "\$\{pkgdir}\/usr" ! -type l -exec chmod go-w \{} \+/);
         assert.match(pkgbuild, /chown -R root:root "\$\{pkgdir}\/usr"/);
+
+        const aurBin = await readFile(join(REPO_ROOT, "packaging/aur/plurnk-bin/PKGBUILD"), "utf8");
+        const aurBinSrcinfo = await readFile(join(REPO_ROOT, "packaging/aur/plurnk-bin/.SRCINFO"), "utf8");
+        assert.match(aurBin, /^pkgname=plurnk-bin$/m);
+        assert.match(aurBin, /^pkgver=12\.0\.0$/m);
+        assert.match(aurBin, /provides=\("plurnk=\$\{pkgver}" 'plurnk-service'\)/);
+        assert.match(aurBin, /conflicts=\('plurnk' 'plurnk-git'\)/);
+        assert.match(aurBinSrcinfo, /pkgbase = plurnk-bin/);
+        assert.match(aurBinSrcinfo, /provides = plurnk=12\.0\.0/);
 
         const meta = JSON.parse(
             await readFile(join(REPO_ROOT, "packaging/omarchy-pkgs/pkgbuilds/plurnk/.omarchy/package.json"), "utf8"),
@@ -255,12 +266,24 @@ describe("plurnk-omarchy lifecycle and launcher CLI ({Â§packaging-lifecycle}, {Â
         assert.equal(pkgA, pkgB, "packaging/PKGBUILD and omarchy-pkgs plurnk-omarchy/PKGBUILD must stay identical");
         assert.match(pkgA, /^_commit=[0-9a-f]{40}$/m);
         assert.match(pkgA, /depends=\('plurnk' 'bash' 'jq' 'python' 'systemd'\)/);
+        assert.match(pkgA, /checkdepends=\('nodejs>=26' 'shellcheck'\)/);
+        assert.doesNotMatch(pkgA, /if command -v node/);
         assert.match(pkgA, /source=\("git\+https:\/\/github\.com\/plurnk\/plurnk-omarchy\.git#commit=\$\{_commit}"\)/);
         assert.match(pkgA, /cp -a --no-preserve=ownership/);
         assert.match(pkgA, /LICENSE manifest\.json SPEC\.md README\.md bin quickshell themed models hooks skills packaging scripts/);
+        assert.match(pkgA, /find "\$\{pkgdir}\/usr" ! -type l -exec chmod go-w \{} \+/);
         assert.match(pkgA, /\/usr\/share\/applications\/omarchy-agent-plurnk\.desktop/);
         assert.match(pkgA, /\/usr\/lib\/systemd\/user\/plurnk\.service\.d\/10-plurnk-omarchy\.conf/);
         assert.match(pkgA, /\/usr\/lib\/environment\.d\/50-plurnk-omarchy\.conf/);
+
+        const aurOmarchy = await readFile(join(REPO_ROOT, "packaging/aur/plurnk-omarchy/PKGBUILD"), "utf8");
+        const aurOmarchySrcinfo = await readFile(join(REPO_ROOT, "packaging/aur/plurnk-omarchy/.SRCINFO"), "utf8");
+        assert.match(aurOmarchy, /^pkgname=plurnk-omarchy$/m);
+        assert.match(aurOmarchy, /^pkgver=0\.1\.1$/m);
+        assert.match(aurOmarchy, /checkdepends=\('nodejs>=26' 'shellcheck'\)/);
+        assert.match(aurOmarchy, /source=\("git\+https:\/\/github\.com\/plurnk\/plurnk-omarchy\.git#tag=v\$\{pkgver}"\)/);
+        assert.match(aurOmarchySrcinfo, /pkgbase = plurnk-omarchy/);
+        assert.match(aurOmarchySrcinfo, /pkgver = 0\.1\.1/);
 
         const sandbox = await mkdtemp(join(tmpdir(), "plurnk-omarchy-pkg-validate-"));
         try {

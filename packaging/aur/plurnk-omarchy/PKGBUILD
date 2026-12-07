@@ -1,0 +1,76 @@
+# Maintainer: Plurnk Contributors <https://github.com/plurnk/plurnk-omarchy>
+# {§packaging-lifecycle} Arch User Repository (AUR) release recipe for plurnk-omarchy.
+pkgname=plurnk-omarchy
+pkgver=0.1.1
+pkgrel=1
+pkgdesc="Omarchy Linux Quickshell, systemd socket hibernation, and launcher integration for Plurnk"
+arch=('any')
+url="https://github.com/plurnk/plurnk-omarchy"
+license=('MIT' 'Apache-2.0')
+depends=('plurnk' 'bash' 'jq' 'python' 'systemd')
+makedepends=('git')
+checkdepends=('nodejs>=26' 'shellcheck')
+optdepends=(
+  'quickshell: Omarchy shell bar widget and proposal review panel'
+  'hyprland: Wayland window rules and workspace context'
+)
+conflicts=('plurnk-omarchy-git')
+install=plurnk-omarchy.install
+source=("git+https://github.com/plurnk/plurnk-omarchy.git#tag=v${pkgver}")
+sha256sums=('SKIP')
+
+prepare() {
+  if [[ -n ${PLURNK_OMARCHY_SRC:-} ]]; then
+    rm -rf "${srcdir:?}/plurnk-omarchy"
+    mkdir -p "${srcdir}/plurnk-omarchy"
+    cp -a --no-preserve=ownership "${PLURNK_OMARCHY_SRC}/." "${srcdir}/plurnk-omarchy/"
+    rm -rf "${srcdir:?}/plurnk-omarchy/.git"
+    find "${srcdir}/plurnk-omarchy" ! -type l -exec chmod go-w {} +
+  fi
+}
+
+check() {
+  cd "${srcdir}/plurnk-omarchy" || exit 1
+  ./scripts/check.sh
+}
+
+package() {
+  cd "${srcdir}/plurnk-omarchy" || exit 1
+
+  install -dm755 "${pkgdir}/usr/share/${pkgname}"
+  cp -a --no-preserve=ownership \
+    LICENSE manifest.json SPEC.md README.md bin quickshell themed models hooks skills packaging scripts \
+    "${pkgdir}/usr/share/${pkgname}/"
+  find "${pkgdir}/usr/share/${pkgname}" -type d -exec chmod 0755 {} +
+
+  install -dm755 "${pkgdir}/usr/bin"
+  cat >"${pkgdir}/usr/bin/plurnk-omarchy" <<'EOF'
+#!/usr/bin/env bash
+exec /usr/share/plurnk-omarchy/bin/plurnk-omarchy "$@"
+EOF
+  chmod 0755 "${pkgdir}/usr/bin/plurnk-omarchy"
+
+  # System-wide Plurnk Term desktop launcher and Original/hicolor fallback icons.
+  install -Dm644 packaging/applications/omarchy-agent-plurnk.desktop \
+    "${pkgdir}/usr/share/applications/omarchy-agent-plurnk.desktop"
+  install -Dm644 packaging/icons/hicolor/scalable/apps/omarchy-agent-plurnk.svg \
+    "${pkgdir}/usr/share/icons/hicolor/scalable/apps/omarchy-agent-plurnk.svg"
+  install -Dm644 packaging/icons/hicolor/scalable/apps/omarchy-agent-plurnk-logo.svg \
+    "${pkgdir}/usr/share/icons/hicolor/scalable/apps/omarchy-agent-plurnk-logo.svg"
+
+  # System-wide scale-to-zero hibernation drop-in and uwsm environment.d defaults.
+  install -Dm644 packaging/systemd/plurnk.service.d/10-plurnk-omarchy.conf \
+    "${pkgdir}/usr/lib/systemd/user/plurnk.service.d/10-plurnk-omarchy.conf"
+  install -dm755 "${pkgdir}/usr/lib/environment.d"
+  cat >"${pkgdir}/usr/lib/environment.d/50-plurnk-omarchy.conf" <<'EOF'
+# Managed by plurnk-omarchy ({§packaging-lifecycle})
+PLURNK_CLIENT_AUTOSTART=0
+PLURNK_CLIENT_NOTIFY=1
+PLURNK_SERVICE_UPDATEABLE=0
+EOF
+  chmod 0644 "${pkgdir}/usr/lib/environment.d/50-plurnk-omarchy.conf"
+
+  install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+  find "${pkgdir}/usr" ! -type l -exec chmod go-w {} +
+  chown -R root:root "${pkgdir}/usr"
+}

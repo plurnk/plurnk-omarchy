@@ -26,7 +26,7 @@ for f in hooks/* hooks/*.d/* skills/*; do
 done
 shellcheck -x "${shell_files[@]}"
 pkg_shell_files=()
-for pf in packaging/PKGBUILD packaging/*.install packaging/omarchy-pkgs/pkgbuilds/*/PKGBUILD packaging/omarchy-pkgs/pkgbuilds/*/*.install; do
+for pf in packaging/PKGBUILD packaging/*.install packaging/omarchy-pkgs/pkgbuilds/*/PKGBUILD packaging/omarchy-pkgs/pkgbuilds/*/*.install packaging/aur/*/PKGBUILD packaging/aur/*/*.install; do
     [[ -f $pf ]] && pkg_shell_files+=("$pf")
 done
 if (( ${#pkg_shell_files[@]} > 0 )); then
