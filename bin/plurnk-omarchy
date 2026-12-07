@@ -214,12 +214,50 @@ EOF
     write_managed_file 0600 "$CONFIG_HOME/environment.d/50-plurnk-omarchy.conf" "$envd_content" "$dry_run" "$force"
     write_managed_file 0644 "$CONFIG_HOME/hypr/plurnk-windowrules.lua" "$hypr_lua_content" "$dry_run" "$force"
     write_managed_file 0644 "$CONFIG_HOME/hypr/plurnk-windowrules.conf" "$hypr_content" "$dry_run" "$force"
+    local app_entry="$DATA_HOME/applications/omarchy-agent-plurnk.desktop"
+    if [[ -f $app_entry && $force != "true" ]] && grep -Fq "Exec=omarchy-agent --agent plurnk" "$app_entry" 2>/dev/null; then
+        : # Keep upstream omarchy-agent-launcher entry when already installed.
+    else
+        write_managed_file 0644 "$app_entry" "$(cat "$REPO_ROOT/packaging/applications/omarchy-agent-plurnk.desktop")" "$dry_run" "$force"
+    fi
+
     write_managed_file 0644 "$CONFIG_HOME/omarchy/themed/plurnk-web.css.tpl" "$(cat "$REPO_ROOT/themed/plurnk-web.css.tpl")" "$dry_run" "$force"
     write_managed_file 0644 "$CONFIG_HOME/omarchy/themed/plurnk-term.conf.tpl" "$(cat "$REPO_ROOT/themed/plurnk-term.conf.tpl")" "$dry_run" "$force"
     write_managed_file 0644 "$CONFIG_HOME/omarchy/icons/papercraft/plurnk.svg.tpl" "$(cat "$REPO_ROOT/themed/plurnk.svg.tpl")" "$dry_run" "$force"
+    write_managed_file 0644 "$CONFIG_HOME/omarchy/icons/papercraft/omarchy-agent-plurnk.svg.tpl" "$(cat "$REPO_ROOT/themed/icons/papercraft/omarchy-agent-plurnk.svg.tpl")" "$dry_run" "$force"
+    write_managed_file 0644 "$CONFIG_HOME/omarchy/icons/papercraft/omarchy-agent-plurnk-logo.svg.tpl" "$(cat "$REPO_ROOT/themed/icons/papercraft/omarchy-agent-plurnk-logo.svg.tpl")" "$dry_run" "$force"
+    write_managed_file 0644 "$CONFIG_HOME/omarchy/icons/arcade/plurnk.svg.tpl" "$(cat "$REPO_ROOT/themed/icons/arcade/plurnk.svg.tpl")" "$dry_run" "$force"
+    write_managed_file 0644 "$CONFIG_HOME/omarchy/icons/arcade/omarchy-agent-plurnk.svg.tpl" "$(cat "$REPO_ROOT/themed/icons/arcade/omarchy-agent-plurnk.svg.tpl")" "$dry_run" "$force"
+    write_managed_file 0644 "$CONFIG_HOME/omarchy/icons/arcade/omarchy-agent-plurnk-logo.svg.tpl" "$(cat "$REPO_ROOT/themed/icons/arcade/omarchy-agent-plurnk-logo.svg.tpl")" "$dry_run" "$force"
     write_managed_file 0755 "$CONFIG_HOME/omarchy/hooks/theme-set.d/50-plurnk-omarchy.sh" "$(cat "$REPO_ROOT/hooks/theme-set.d/50-plurnk-omarchy.sh")" "$dry_run" "$force"
 
     local state_home="${XDG_STATE_HOME:-$HOME/.local/state}"
+    local fallback_icons="$state_home/omarchy/agent-local/icons"
+    local hicolor_apps="$DATA_HOME/icons/hicolor/scalable/apps"
+    local current_icons="$state_home/omarchy/current/icons"
+    local icon_name link_target
+    for icon_name in plurnk omarchy-agent-plurnk omarchy-agent-plurnk-logo; do
+        write_managed_file 0644 "$fallback_icons/${icon_name}.svg" "$(cat "$REPO_ROOT/packaging/icons/hicolor/scalable/apps/${icon_name}.svg")" "$dry_run" "$force"
+        local icon_link="$hicolor_apps/${icon_name}.svg"
+        if [[ -L $icon_link && -e $icon_link ]]; then
+            link_target=$(readlink "$icon_link" 2>/dev/null || true)
+            if [[ $link_target == "$current_icons/"* ]]; then
+                continue
+            fi
+        fi
+        if [[ ! -e $icon_link && ! -L $icon_link ]] || [[ -L $icon_link && $(readlink "$icon_link" 2>/dev/null || true) == "$fallback_icons/${icon_name}.svg" ]]; then
+            if [[ $dry_run == "true" ]]; then
+                printf '[dry-run] ln -sfn %s %s\n' "$fallback_icons/${icon_name}.svg" "$icon_link"
+            else
+                mkdir -p "$hicolor_apps"
+                ln -sfn "$fallback_icons/${icon_name}.svg" "$icon_link"
+            fi
+        fi
+    done
+
+    if [[ $dry_run != "true" ]] && command -v update-desktop-database >/dev/null 2>&1; then
+        update-desktop-database "$DATA_HOME/applications" >/dev/null 2>&1 || true
+    fi
     if [[ $dry_run != "true" && -f "$state_home/omarchy/current/theme/colors.toml" ]]; then
         PATH="$(augmented_path)" python3 -B "$REPO_ROOT/themed/sync_theme.py" --no-reload || true
         if command -v omarchy-theme-set-icons >/dev/null 2>&1; then
@@ -309,12 +347,42 @@ cmd_uninstall() {
     remove_managed_file "$CONFIG_HOME/environment.d/50-plurnk-omarchy.conf" "$dry_run"
     remove_managed_file "$CONFIG_HOME/hypr/plurnk-windowrules.lua" "$dry_run"
     remove_managed_file "$CONFIG_HOME/hypr/plurnk-windowrules.conf" "$dry_run"
+    remove_managed_file "$DATA_HOME/applications/omarchy-agent-plurnk.desktop" "$dry_run"
     remove_managed_file "$CONFIG_HOME/omarchy/themed/plurnk-web.css.tpl" "$dry_run"
     remove_managed_file "$CONFIG_HOME/omarchy/themed/plurnk-term.conf.tpl" "$dry_run"
     remove_managed_file "$CONFIG_HOME/omarchy/icons/papercraft/plurnk.svg.tpl" "$dry_run"
+    remove_managed_file "$CONFIG_HOME/omarchy/icons/papercraft/omarchy-agent-plurnk.svg.tpl" "$dry_run"
+    remove_managed_file "$CONFIG_HOME/omarchy/icons/papercraft/omarchy-agent-plurnk-logo.svg.tpl" "$dry_run"
+    remove_managed_file "$CONFIG_HOME/omarchy/icons/arcade/plurnk.svg.tpl" "$dry_run"
+    remove_managed_file "$CONFIG_HOME/omarchy/icons/arcade/omarchy-agent-plurnk.svg.tpl" "$dry_run"
+    remove_managed_file "$CONFIG_HOME/omarchy/icons/arcade/omarchy-agent-plurnk-logo.svg.tpl" "$dry_run"
     remove_managed_file "$CONFIG_HOME/omarchy/hooks/theme-set.d/50-plurnk-omarchy.sh" "$dry_run"
 
     local state_home="${XDG_STATE_HOME:-$HOME/.local/state}"
+    local fallback_icons="$state_home/omarchy/agent-local/icons"
+    local hicolor_apps="$DATA_HOME/icons/hicolor/scalable/apps"
+    local current_icons="$state_home/omarchy/current/icons"
+    local icon_name icon_link link_target
+    for icon_name in plurnk omarchy-agent-plurnk omarchy-agent-plurnk-logo; do
+        icon_link="$hicolor_apps/${icon_name}.svg"
+        if [[ -L $icon_link ]]; then
+            link_target=$(readlink "$icon_link" 2>/dev/null || true)
+            if [[ $link_target == "$fallback_icons/${icon_name}.svg" || $link_target == "$current_icons/${icon_name}.svg" ]]; then
+                if [[ $dry_run == "true" ]]; then
+                    printf '[dry-run] rm -f %s\n' "$icon_link"
+                else
+                    rm -f "$icon_link"
+                fi
+            fi
+        fi
+        remove_managed_file "$fallback_icons/${icon_name}.svg" "$dry_run"
+    done
+    if [[ $dry_run != "true" ]] && command -v omarchy-theme-set-icons >/dev/null 2>&1; then
+        omarchy-theme-set-icons >/dev/null 2>&1 || true
+    fi
+    if [[ $dry_run != "true" ]] && command -v update-desktop-database >/dev/null 2>&1; then
+        update-desktop-database "$DATA_HOME/applications" >/dev/null 2>&1 || true
+    fi
     local cache_home="${XDG_CACHE_HOME:-$HOME/.cache}"
     for generated_json in "$state_home/omarchy/agents/usage/plurnk.json" "$cache_home/omarchy/agent-usage/plurnk-scan.json"; do
         if [[ -f $generated_json ]]; then

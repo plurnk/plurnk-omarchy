@@ -1,0 +1,13 @@
+# Managed by plurnk-omarchy ({§agent-launcher}, {§papercraft-icon})
+[Desktop Entry]
+Version=1.0
+Name=Plurnk Term
+Comment=Start Plurnk Term
+Exec=plurnk-omarchy launch --app-id=org.omarchy.plurnk
+Icon=omarchy-agent-plurnk
+X-Omarchy-Titlebar-Icon=omarchy-agent-plurnk-logo
+StartupWMClass=org.omarchy.plurnk
+Terminal=false
+Type=Application
+Categories=Development;
+X-Omarchy-Dock-Click=new
