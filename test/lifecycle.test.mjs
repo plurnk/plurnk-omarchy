@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { chmod, lstat, mkdtemp, mkdir, readFile, readlink, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { chmod, cp, lstat, mkdtemp, mkdir, readFile, readlink, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, test } from "node:test";
@@ -242,5 +242,48 @@ describe("plurnk-omarchy lifecycle and launcher CLI ({§packaging-lifecycle}, {�
         assert.equal(meta.auto_merge, true);
         assert.equal(meta.release_ring, "fast");
         assert.equal(meta.upstream?.watch?.npm, "@plurnk/plurnk");
+    });
+
+    test("plurnk-omarchy PKGBUILD includes scripts/, preserves root ownership, pins commit, and validates packaged tree ({§packaging-lifecycle})", async () => {
+        const pkgA = await readFile(join(REPO_ROOT, "packaging/PKGBUILD"), "utf8");
+        const pkgB = await readFile(
+            join(REPO_ROOT, "packaging/omarchy-pkgs/pkgbuilds/plurnk-omarchy/PKGBUILD"),
+            "utf8",
+        );
+        assert.equal(pkgA, pkgB, "packaging/PKGBUILD and omarchy-pkgs plurnk-omarchy/PKGBUILD must stay identical");
+        assert.match(pkgA, /^_commit=[0-9a-f]{40}$/m);
+        assert.match(pkgA, /depends=\('plurnk' 'bash' 'jq' 'python' 'systemd'\)/);
+        assert.match(pkgA, /source=\("git\+https:\/\/github\.com\/plurnk\/plurnk-omarchy\.git#commit=\$\{_commit}"\)/);
+        assert.match(pkgA, /cp -a --no-preserve=ownership/);
+        assert.match(pkgA, /manifest\.json SPEC\.md README\.md bin quickshell themed models hooks skills packaging scripts/);
+        assert.match(pkgA, /\/usr\/share\/applications\/omarchy-agent-plurnk\.desktop/);
+        assert.match(pkgA, /\/usr\/lib\/systemd\/user\/plurnk\.service\.d\/10-plurnk-omarchy\.conf/);
+        assert.match(pkgA, /\/usr\/lib\/environment\.d\/50-plurnk-omarchy\.conf/);
+
+        const sandbox = await mkdtemp(join(tmpdir(), "plurnk-omarchy-pkg-validate-"));
+        try {
+            const pkgShare = join(sandbox, "usr/share/plurnk-omarchy");
+            await mkdir(pkgShare, { recursive: true });
+            const items = [
+                "manifest.json",
+                "SPEC.md",
+                "README.md",
+                "bin",
+                "quickshell",
+                "themed",
+                "models",
+                "hooks",
+                "skills",
+                "packaging",
+                "scripts",
+            ];
+            for (const item of items) {
+                await cp(join(REPO_ROOT, item), join(pkgShare, item), { recursive: true });
+            }
+            const out = execFileSync(join(pkgShare, "bin/plurnk-omarchy"), ["validate"], { encoding: "utf8" });
+            assert.match(out, /omarchy-plugin-validate: ok/);
+        } finally {
+            await rm(sandbox, { recursive: true, force: true });
+        }
     });
 });

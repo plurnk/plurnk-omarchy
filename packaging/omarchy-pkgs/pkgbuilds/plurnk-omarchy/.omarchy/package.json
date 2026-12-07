@@ -1,0 +1,15 @@
+{
+  "source": "local",
+  "auto_merge": true,
+  "release_ring": "fast",
+  "upstream": {
+    "watch": {
+      "git_branch": "https://github.com/plurnk/plurnk-omarchy.git",
+      "branch": "main",
+      "version": "0.1.0.r{count}.g{commit:.7}",
+      "variables": {
+        "_commit": "{commit}"
+      }
+    }
+  }
+}

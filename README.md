@@ -14,24 +14,27 @@ daemon (`:1066` `/acp`, `/notifications?passive=1`, `/health`), CLI (`plurnk`,
 | `themed/`, `hooks/` | Omarchy `colors.toml` / `.svg.tpl` templates and `theme-set.d` live-reload hooks |
 | `models/` | Zero-copy `omarchy models` local & tailnet provider synchronization (`conf.d/50-omarchy-models.conf`) |
 | `skills/` | Omarchy `SKILL.md` `skill://` conformance (`check_skills.py`), `coredumpctl` crash handoff (`crash_handoff.py`), and `omarchy.agents` usage/spend telemetry (`sync_usage.py`, `omarchy-agent-usage-plurnk`) |
-| `packaging/` | Arch/AUR `PKGBUILD`, `plurnk.socket` scale-to-zero drop-in, `uwsm` `environment.d` template, Hyprland Lua/conf window rules (`plurnk-windowrules.lua`), `omarchy-menu.jsonc` extension, and upstream `omacom/omarchy` patch |
+| `packaging/` | `omarchy-pkgs` & Arch `PKGBUILD`s (`plurnk` + `plurnk-omarchy`), `Plurnk Term` `.desktop` launcher & `hicolor` icons, `plurnk.socket` scale-to-zero drop-in, `uwsm` `environment.d` template, Hyprland Lua/conf window rules (`plurnk-windowrules.lua`), `omarchy-menu.jsonc` extension, and upstream `omacom/omarchy` patch |
 | `SPEC.md`, `scripts/`, `test/` | Authoritative tagged contract, zero-symlink validators, and hermetic `node:test` verification suite |
 
 ## Quick Start on Omarchy
 
-1. **Install Plurnk CLI & daemon** (reusing system Node >= 26 or `mise use -g node@26`):
+1. **Install via `pacman` / `omarchy-pkgs`** (or build locally with `makepkg -si` from `packaging/omarchy-pkgs/pkgbuilds/{plurnk,plurnk-omarchy}`):
    ```bash
-   npm install -g --ignore-scripts @plurnk/plurnk @plurnk/plurnk-service
+   omarchy install ai cli plurnk
+   # Or manually once published in [omarchy] / built with makepkg:
+   sudo pacman -S plurnk plurnk-omarchy
    ```
+   *(Standalone user-space alternative without `pacman`: `npm install -g --ignore-scripts @plurnk/plurnk @plurnk/plurnk-service`)*
 2. **Configure desktop-wide provider credentials** (`mode 0600` for `uwsm` and `systemd --user`):
    ```bash
    install -d -m 0700 ~/.config/environment.d
-   install -m 0600 packaging/environment.d/50-plurnk.conf.example ~/.config/environment.d/50-plurnk.conf
+   install -m 0600 /usr/share/plurnk-omarchy/packaging/environment.d/50-plurnk.conf.example ~/.config/environment.d/50-plurnk.conf
    # Edit ~/.config/environment.d/50-plurnk.conf with your provider key(s), or configure *_API_KEY_FILE
    ```
-3. **Enable `plurnk.socket` scale-to-zero hibernation & Quickshell plugin**:
+3. **Enable `plurnk.socket` scale-to-zero hibernation, theme/model sync & Quickshell plugin** *(run automatically by `omarchy install ai cli plurnk`)*:
    ```bash
-   ./bin/plurnk-omarchy install
+   plurnk-omarchy install
    # Or add the Quickshell plugin directly from git:
    omarchy plugin add https://github.com/plurnk/plurnk-omarchy.git --section right --yes
    ```

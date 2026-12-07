@@ -1,0 +1,13 @@
+# {§packaging-lifecycle} Pacman lifecycle hooks for system-wide plurnk.socket preset activation.
+post_install() {
+  systemctl --global enable plurnk.socket >/dev/null 2>&1 || true
+  printf '==> Run "plurnk-omarchy install" as your desktop user to enable the Quickshell widget and theme sync.\n'
+}
+
+post_upgrade() {
+  systemctl --global enable plurnk.socket >/dev/null 2>&1 || true
+}
+
+pre_remove() {
+  systemctl --global disable plurnk.socket >/dev/null 2>&1 || true
+}
