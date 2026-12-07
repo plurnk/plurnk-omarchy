@@ -226,12 +226,14 @@ describe("plurnk-omarchy lifecycle and launcher CLI ({§packaging-lifecycle}, {�
     test("omarchy-pkgs plurnk recipe pins verified SHA-256, nodejs>=26, PLURNK_SERVICE_UPDATEABLE=0, and systemd units ({§packaging-lifecycle})", async () => {
         const pkgbuild = await readFile(join(REPO_ROOT, "packaging/omarchy-pkgs/pkgbuilds/plurnk/PKGBUILD"), "utf8");
         assert.match(pkgbuild, /^pkgname=plurnk$/m);
+        assert.match(pkgbuild, /^pkgver=12\.0\.0$/m);
         assert.match(pkgbuild, /^arch=\('x86_64' 'aarch64'\)$/m);
         assert.match(pkgbuild, /depends=\('nodejs>=26' 'glibc' 'gcc-libs' 'libxcb'\)/);
         assert.match(pkgbuild, /provides=\('plurnk-service'\)/);
         assert.doesNotMatch(pkgbuild, /'SKIP'/);
-        assert.match(pkgbuild, /sha256sums=\('[0-9a-f]{64}'\)/);
+        assert.match(pkgbuild, /sha256sums=\('57cb328ca88724e694256913ecb8313267b65a95ce6d8ea6e675c746539cd507'\)/);
         assert.match(pkgbuild, /PLURNK_SERVICE_UPDATEABLE=/);
+        assert.match(pkgbuild, /\/usr\/share\/icons\/hicolor\/symbolic\/apps\/plurnk-symbolic\.svg/);
         assert.match(pkgbuild, /\/usr\/lib\/systemd\/user\/plurnk\.socket/);
         assert.match(pkgbuild, /chown -R root:root "\$\{pkgdir}\/usr"/);
 

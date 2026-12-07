@@ -4,7 +4,7 @@
 # use Node 26's built-in node:sqlite and ABI-stable N-API prebuilds with zero
 # node-gyp compilation, so plurnk ships on the fast release ring.
 pkgname=plurnk
-pkgver=11.1.0
+pkgver=12.0.0
 pkgrel=1
 pkgdesc="Plurnk terminal, web, and ACPv2 agentic coding environment"
 arch=('x86_64' 'aarch64')
@@ -20,7 +20,7 @@ optdepends=(
 provides=('plurnk-service')
 options=('!strip' '!debug')
 source=("plurnk-${pkgver}.tgz::https://registry.npmjs.org/@plurnk/plurnk/-/plurnk-${pkgver}.tgz")
-sha256sums=('d4b6fe7ea04b33dd93483e60d189391be24c0a90a542e5617b6bb75424c408cb')
+sha256sums=('57cb328ca88724e694256913ecb8313267b65a95ce6d8ea6e675c746539cd507')
 noextract=("plurnk-${pkgver}.tgz")
 
 package() {
@@ -67,6 +67,8 @@ EOF
     "${pkgdir}/usr/share/applications/plurnk.desktop"
   install -Dm644 "${_cli}/dist/posix/icons/hicolor/scalable/apps/plurnk.svg" \
     "${pkgdir}/usr/share/icons/hicolor/scalable/apps/plurnk.svg"
+  install -Dm644 "${_cli}/dist/posix/icons/hicolor/symbolic/apps/plurnk-symbolic.svg" \
+    "${pkgdir}/usr/share/icons/hicolor/symbolic/apps/plurnk-symbolic.svg"
   install -Dm644 "${_cli}/dist/posix/icons/hicolor/512x512/apps/plurnk.png" \
     "${pkgdir}/usr/share/icons/hicolor/512x512/apps/plurnk.png"
   install -Dm644 "${_cli}/dist/posix/icons/hicolor/192x192/apps/plurnk.png" \
