@@ -1,0 +1,23 @@
+# Managed by plurnk-omarchy ({§theme-sync}) — pure color-only 16-slot ANSI reference for Plurnk Term.
+# Plurnk Term (`@plurnk/plurnk` 16-color ANSI SGR + OSC 11 ground detection) consumes native terminal slots,
+# retinting live whenever Omarchy updates terminal OSC 4 / 10 / 11 slots.
+mode = "{{ mode }}"
+background = "{{ background }}"
+foreground = "{{ foreground }}"
+accent = "{{ accent }}"
+color0 = "{{ color0 }}"
+color1 = "{{ color1 }}"
+color2 = "{{ color2 }}"
+color3 = "{{ color3 }}"
+color4 = "{{ color4 }}"
+color5 = "{{ color5 }}"
+color6 = "{{ color6 }}"
+color7 = "{{ color7 }}"
+color8 = "{{ color8 }}"
+color9 = "{{ color9 }}"
+color10 = "{{ color10 }}"
+color11 = "{{ color11 }}"
+color12 = "{{ color12 }}"
+color13 = "{{ color13 }}"
+color14 = "{{ color14 }}"
+color15 = "{{ color15 }}"
