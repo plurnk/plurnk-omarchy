@@ -1,61 +1,48 @@
 # plurnk-omarchy
 
-Standalone [Omarchy](https://omarchy.org/) Linux integration for
-[Plurnk](https://github.com/plurnk/plurnk), built strictly over public Plurnk
-daemon (`:1066` `/acp`, `/notifications?passive=1`, `/health`), CLI (`plurnk`,
-`plurnk-service`), and POSIX/XDG seams.
+[Omarchy](https://omarchy.org/) Linux desktop and shell integration for [Plurnk](https://github.com/plurnk/plurnk): Quickshell top-bar widget and proposal panel, live theme and local/tailnet model sync, crash-dump handoff, usage telemetry, and `plurnk.socket` scale-to-zero supervision.
 
-## Layout
+## Get started
 
-| Path | Purpose |
-|---|---|
-| `manifest.json`, `quickshell/` | First-class `omarchy-shell` Quickshell plugin (`plurnk.omarchy`: bar widget, `202` proposal review panel, and headless OS agent service) |
-| `bin/plurnk-omarchy` | Non-destructive lifecycle CLI (`install`, `uninstall`, `status`, `validate`, `launch`, `prompt`, `web`, `theme sync`, `models sync`, `models status`, `skills check`, `crash`, `usage sync`, `ask`, `settle`, `cancel`) |
-| `themed/`, `hooks/` | Omarchy `colors.toml` / `.svg.tpl` templates and `theme-set.d` live-reload hooks |
-| `models/` | Zero-copy `omarchy models` local & tailnet provider synchronization (`conf.d/50-omarchy-models.conf`) |
-| `skills/` | Omarchy `SKILL.md` `skill://` conformance (`check_skills.py`), `coredumpctl` crash handoff (`crash_handoff.py`), and `omarchy.agents` usage/spend telemetry (`sync_usage.py`, `omarchy-agent-usage-plurnk`) |
-| `packaging/` | AUR (`packaging/aur/{plurnk-bin,plurnk-omarchy}`) & `omarchy-pkgs` (`packaging/omarchy-pkgs/pkgbuilds/{plurnk,plurnk-omarchy}`) recipes, `Plurnk Term` `.desktop` launcher & `hicolor` icons, `plurnk.socket` scale-to-zero drop-in, `uwsm` `environment.d` template, Hyprland Lua/conf window rules (`plurnk-windowrules.lua`), `omarchy-menu.jsonc` extension, and upstream `omacom/omarchy` patch |
-| `SPEC.md`, `scripts/`, `test/` | Authoritative tagged contract, zero-symlink validators, and hermetic `node:test` verification suite |
+1. Install on Omarchy:
 
-## Quick Start on Omarchy
+```sh
+omarchy install ai cli plurnk
+```
 
-1. **Install via `pacman`** (prebuilt packages for `x86_64`, `aarch64`, `riscv64`, and `loong64`, or build locally with `makepkg -si` from `packaging/aur/{plurnk-bin,plurnk-omarchy}`):
-   ```bash
-   (
-     tmp=$(mktemp -d) && trap 'rm -rf "$tmp"' EXIT && cd "$tmp" &&
-     curl -fsSLO "https://github.com/plurnk/plurnk-omarchy/releases/download/v0.1.3/plurnk-bin-12.0.0-1-$(uname -m).pkg.tar.zst" \
-          -fsSLO "https://github.com/plurnk/plurnk-omarchy/releases/download/v0.1.3/plurnk-omarchy-0.1.3-1-any.pkg.tar.zst" &&
-     sudo pacman -U "./plurnk-bin-12.0.0-1-$(uname -m).pkg.tar.zst" "./plurnk-omarchy-0.1.3-1-any.pkg.tar.zst"
-   )
+   *(Or build from `packaging/aur/{plurnk-bin,plurnk-omarchy}` with `makepkg -si`; user-space fallback without `pacman`: `npm install -g --ignore-scripts @plurnk/plurnk`.)*
 
-   # Or once curated in [omarchy]:
-   omarchy install ai cli plurnk
-   ```
-   *(Standalone user-space alternative without `pacman`: `npm install -g --ignore-scripts @plurnk/plurnk @plurnk/plurnk-service`)*
-2. **Configure desktop-wide provider credentials** (`mode 0600` for `uwsm` and `systemd --user`):
-   ```bash
-   install -d -m 0700 ~/.config/environment.d
-   install -m 0600 /usr/share/plurnk-omarchy/packaging/environment.d/50-plurnk.conf.example ~/.config/environment.d/50-plurnk.conf
-   # Edit ~/.config/environment.d/50-plurnk.conf with your provider key(s), or configure *_API_KEY_FILE
-   ```
-3. **Enable `plurnk.socket` scale-to-zero hibernation, theme/model sync & Quickshell plugin** *(run automatically by `omarchy install ai cli plurnk`)*:
-   ```bash
-   plurnk-omarchy install
-   # Or add the Quickshell plugin directly from git:
-   omarchy plugin add https://github.com/plurnk/plurnk-omarchy.git --section right --yes
-   ```
+2. Store a provider API key in the encrypted daemon store (or use synced local Omarchy models via `plurnk --model omarchy`):
 
-## Quickshell `omarchy-shell` IPC (`plurnk.omarchy`)
+```sh
+plurnk daemon config set DEEPSEEK_API_KEY
+```
 
-```bash
+3. Enable socket activation, theme/model sync, and the Quickshell plugin *(run automatically by `omarchy install ai cli plurnk`)*:
+
+```sh
+plurnk-omarchy install
+```
+
+## Quickshell IPC (`plurnk.omarchy`)
+
+```sh
 omarchy-shell shell toggle plurnk.omarchy '{}'
 omarchy-shell plurnk.omarchy status
 omarchy-shell plurnk.omarchy proposals
 omarchy-shell plurnk.omarchy ask '{"prompt":"Summarize git status","mode":"read-only"}'
 ```
 
-## Verification
+## Layout
 
-```bash
-./scripts/check.sh
-```
+| Path | Role |
+| --- | --- |
+| `manifest.json`, `quickshell/` | `omarchy-shell` Quickshell bar widget, proposal panel, and IPC service |
+| `bin/plurnk-omarchy` | Lifecycle, theme, model, skill, crash, and usage CLI |
+| `models/`, `themed/`, `hooks/`, `skills/` | Local/tailnet [model sync](models/README.md), [theme templates](themed/README.md), [hooks](hooks/README.md), and [OS workflows](skills/README.md) |
+| `packaging/` | AUR & `omarchy-pkgs` PKGBUILDs, `.desktop` launcher, `plurnk.socket`, and Hyprland rules |
+| `SPEC.md`, `scripts/`, `test/` | Specification and `./scripts/check.sh` verification suite |
+
+## License
+
+[MIT](LICENSE).

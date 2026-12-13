@@ -5,8 +5,5 @@
 PLURNK_CLIENT_AUTOSTART=0
 PLURNK_SERVICE_UPDATEABLE=0
 
-# Provider API keys (keep mode 0600, or prefer *_API_KEY_FILE indirection in ~/.config/plurnk/.env):
-# ANTHROPIC_API_KEY=
-# OPENAI_API_KEY=
-# GEMINI_API_KEY=
-# OPENROUTER_API_KEY=
+# Store provider credentials via `plurnk daemon config set <KEY>` (encrypted daemon secret store)
+# or `*_API_KEY_FILE` indirection — never put plaintext API keys in environment.d.
