@@ -45,10 +45,10 @@ plurnk-omarchy crash --headless --latest
 
 Omarchy's built-in `omarchy.agents` panel (`shell/plugins/agents/Main.qml`) watches `~/.local/state/omarchy/agents/usage/*.json` and displays any `schemaVersion: 1` record (`ready: true`) automatically in both the Hero token/session summary and the 30-day spend chart (`spend`).
 
-`skills/sync_usage.py` queries `plurnk-service usage --days=30 --json` (`plurnk-service#1683`, offline hibernation-safe read-only SQLite rollup that never wakes `plurnk.socket`) and writes `~/.local/state/omarchy/agents/usage/plurnk.json`:
+`skills/sync_usage.py` queries `plurnk-service usage --days=30 --json` (an offline, hibernation-safe read-only SQLite rollup that never wakes `plurnk.socket`) and writes `~/.local/state/omarchy/agents/usage/plurnk.json`:
 
 ```bash
 plurnk-omarchy usage sync
 ```
 
-`quickshell/bridge.py` also refreshes `plurnk.json` automatically whenever `$XDG_DATA_HOME/plurnk/plurnk.db` or `plurnk.db-wal` advances (throttled to `SCAN_REUSE_SECONDS = 20`), and `skills/omarchy-agent-usage-plurnk` provides a drop-in collector matching Omarchy's `bin/omarchy-agent-usage-<id>` CLI contract.
+`quickshell/bridge.py` refreshes `plurnk.json` automatically as `$XDG_DATA_HOME/plurnk/plurnk.db` or `plurnk.db-wal` advances, and `skills/omarchy-agent-usage-plurnk` provides a drop-in collector matching Omarchy's `bin/omarchy-agent-usage-<id>` CLI contract.

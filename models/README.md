@@ -1,6 +1,6 @@
 # Omarchy Local & Tailnet Models Integration (`models/`)
 
-`models/sync_models.py` bridges Omarchy's local Podman/Quadlet coding models (`omarchy models`) and paired Tailscale peers (`omarchy models network`) into Plurnk's Stage 1 `$XDG_CONFIG_HOME/plurnk/conf.d/50-omarchy-models.conf` drop-in (`mode 0600`).
+`models/sync_models.py` bridges Omarchy's local Podman/Quadlet coding models (`omarchy models`) and paired Tailscale peers (`omarchy models network`) into Plurnk's `$XDG_CONFIG_HOME/plurnk/conf.d/50-omarchy-models.conf` drop-in (`mode 0600`).
 
 ## Zero-Friction Usage
 
