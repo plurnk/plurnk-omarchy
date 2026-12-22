@@ -6,6 +6,8 @@ import { chmod, cp, lstat, mkdtemp, mkdir, readFile, readlink, rm, stat, symlink
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, test } from "node:test";
+import { createHash } from "node:crypto";
+import { renderAurPlurnkBinSrcinfo, updatePkgbuildSource, verifyTarballIntegrity } from "../scripts/update-pkgbuilds.mjs";
 import { validatePluginFolder } from "../scripts/validate-plugin.mjs";
 
 const REPO_ROOT = new URL("..", import.meta.url).pathname;
@@ -226,13 +228,17 @@ describe("plurnk-omarchy lifecycle and launcher CLI ({Â§packaging-lifecycle}, {Â
     test("omarchy-pkgs plurnk recipe pins verified SHA-256, nodejs>=26, PLURNK_SERVICE_UPDATEABLE=0, and systemd units ({Â§packaging-lifecycle})", async () => {
         const pkgbuild = await readFile(join(REPO_ROOT, "packaging/omarchy-pkgs/pkgbuilds/plurnk/PKGBUILD"), "utf8");
         assert.match(pkgbuild, /^pkgname=plurnk$/m);
-        assert.match(pkgbuild, /^pkgver=12\.0\.0$/m);
+        const verMatch = /^pkgver=(\d+\.\d+\.\d+)$/m.exec(pkgbuild);
+        assert.ok(verMatch, "omarchy-pkgs plurnk PKGBUILD declares semver pkgver");
+        const shaMatch = /^sha256sums=\('([0-9a-f]{64})'\)$/m.exec(pkgbuild);
+        assert.ok(shaMatch, "omarchy-pkgs plurnk PKGBUILD declares 64-hex sha256sums");
+        const version = verMatch[1];
+        const sha256 = shaMatch[1];
         assert.match(pkgbuild, /^arch=\('x86_64' 'aarch64'\)$/m);
         assert.match(pkgbuild, /depends=\('nodejs>=26' 'glibc' 'gcc-libs' 'libxcb'\)/);
         assert.match(pkgbuild, /provides=\('plurnk-service'\)/);
         assert.match(pkgbuild, /conflicts=\('plurnk-bin' 'plurnk-git'\)/);
         assert.doesNotMatch(pkgbuild, /'SKIP'/);
-        assert.match(pkgbuild, /sha256sums=\('57cb328ca88724e694256913ecb8313267b65a95ce6d8ea6e675c746539cd507'\)/);
         assert.match(pkgbuild, /--os=linux --cpu="\$\{_arch}" --libc=glibc/);
         assert.match(pkgbuild, /PLURNK_SERVICE_UPDATEABLE=/);
         assert.match(pkgbuild, /\/usr\/share\/icons\/hicolor\/symbolic\/apps\/plurnk-symbolic\.svg/);
@@ -246,11 +252,18 @@ describe("plurnk-omarchy lifecycle and launcher CLI ({Â§packaging-lifecycle}, {Â
         assert.match(aurBin, /^pkgname=plurnk-bin$/m);
         assert.match(aurBin, /^arch=\('x86_64' 'aarch64' 'riscv64' 'loong64'\)$/m);
         assert.match(aurBin, /--os=linux --cpu="\$\{_arch}" --libc=glibc/);
-        assert.match(aurBin, /^pkgver=12\.0\.0$/m);
+        assert.match(aurBin, new RegExp(`^pkgver=${version.replaceAll(".", "\\.")}$`, "m"));
+        assert.match(aurBin, new RegExp(`^sha256sums=\\('${sha256}'\\)$`, "m"));
         assert.match(aurBin, /provides=\("plurnk=\$\{pkgver}" 'plurnk-service'\)/);
         assert.match(aurBin, /conflicts=\('plurnk' 'plurnk-git'\)/);
-        assert.match(aurBinSrcinfo, /pkgbase = plurnk-bin/);
-        assert.match(aurBinSrcinfo, /provides = plurnk=12\.0\.0/);
+        assert.equal(aurBinSrcinfo, renderAurPlurnkBinSrcinfo({ version, sha256 }));
+
+        const payload = Buffer.from("synthetic-plurnk-tarball", "utf8");
+        const sha1 = createHash("sha1").update(payload).digest("hex");
+        const sha512 = `sha512-${createHash("sha512").update(payload).digest("base64")}`;
+        const expected256 = createHash("sha256").update(payload).digest("hex");
+        assert.equal(verifyTarballIntegrity(payload, { shasum: sha1, integrity: sha512 }), expected256);
+        assert.equal(updatePkgbuildSource(pkgbuild, { version, sha256 }), pkgbuild);
 
         const meta = JSON.parse(
             await readFile(join(REPO_ROOT, "packaging/omarchy-pkgs/pkgbuilds/plurnk/.omarchy/package.json"), "utf8"),
