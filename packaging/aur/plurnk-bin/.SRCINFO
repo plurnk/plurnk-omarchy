@@ -1,6 +1,6 @@
 pkgbase = plurnk-bin
 	pkgdesc = Plurnk terminal, web, and ACPv2 agentic operating environment (prebuilt npm release)
-	pkgver = 14.3.0
+	pkgver = 14.4.0
 	pkgrel = 1
 	url = https://github.com/plurnk/plurnk
 	arch = x86_64
@@ -16,15 +16,15 @@ pkgbase = plurnk-bin
 	optdepends = plurnk-omarchy: Omarchy Quickshell bar widget, theme sync, and local model integration
 	optdepends = git: repository membership and working-tree status
 	optdepends = ripgrep: fast workspace search
-	provides = plurnk=14.3.0
+	provides = plurnk=14.4.0
 	provides = plurnk-service
 	conflicts = plurnk
 	conflicts = plurnk-git
-	noextract = plurnk-14.3.0.tgz
+	noextract = plurnk-14.4.0.tgz
 	options = !strip
 	options = !debug
-	source = plurnk-14.3.0.tgz::https://registry.npmjs.org/@plurnk/plurnk/-/plurnk-14.3.0.tgz
-	sha256sums = f39205aaf4bf1308137f45078bbaf91db3d2966146c3a92882951d8aa4b69ce4
+	source = plurnk-14.4.0.tgz::https://registry.npmjs.org/@plurnk/plurnk/-/plurnk-14.4.0.tgz
+	sha256sums = 0ea5797f3bd59a6181206adc57193205371fd68bf6bdfee867c3648449700dbb
 	depends_x86_64 = libxcb
 	depends_aarch64 = libxcb
 
