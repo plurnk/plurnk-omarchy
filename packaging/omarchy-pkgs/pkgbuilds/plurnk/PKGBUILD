@@ -4,7 +4,7 @@
 # use Node 26's built-in node:sqlite and ABI-stable N-API prebuilds with zero
 # node-gyp compilation, so plurnk ships on the fast release ring.
 pkgname=plurnk
-pkgver=14.3.0
+pkgver=14.4.0
 pkgrel=1
 pkgdesc="Plurnk terminal, web, and ACPv2 agentic operating environment"
 arch=('x86_64' 'aarch64')
@@ -21,7 +21,7 @@ provides=('plurnk-service')
 conflicts=('plurnk-bin' 'plurnk-git')
 options=('!strip' '!debug')
 source=("plurnk-${pkgver}.tgz::https://registry.npmjs.org/@plurnk/plurnk/-/plurnk-${pkgver}.tgz")
-sha256sums=('f39205aaf4bf1308137f45078bbaf91db3d2966146c3a92882951d8aa4b69ce4')
+sha256sums=('0ea5797f3bd59a6181206adc57193205371fd68bf6bdfee867c3648449700dbb')
 noextract=("plurnk-${pkgver}.tgz")
 
 package() {
