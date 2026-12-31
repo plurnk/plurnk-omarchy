@@ -3,7 +3,7 @@
 # Named plurnk-bin per AUR submission guidelines because the npm release archive
 # ships prebuilt JavaScript and ABI-stable N-API prebuilds (zero node-gyp build).
 pkgname=plurnk-bin
-pkgver=14.7.0
+pkgver=14.7.1
 pkgrel=1
 pkgdesc="Plurnk terminal, web, and ACPv2 agentic operating environment (prebuilt npm release)"
 arch=('x86_64' 'aarch64' 'riscv64' 'loong64')
@@ -22,7 +22,7 @@ provides=("plurnk=${pkgver}" 'plurnk-service')
 conflicts=('plurnk' 'plurnk-git')
 options=('!strip' '!debug')
 source=("plurnk-${pkgver}.tgz::https://registry.npmjs.org/@plurnk/plurnk/-/plurnk-${pkgver}.tgz")
-sha256sums=('8e7bced15ad5274e0499a9da41aae36626298d66811de27b11ebc6bfe88a2083')
+sha256sums=('0df4a56c49688ef1090f0ced465cd62118e8867ae7025c5d3c02911f2a6211b5')
 noextract=("plurnk-${pkgver}.tgz")
 
 package() {
