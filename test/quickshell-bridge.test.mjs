@@ -89,9 +89,13 @@ describe("quickshell Watch SSE bridge, 202 proposal settlement, and headless ser
 
                 if (sseConnections === 1) {
                     res.write(
-                        `id: ep1:1\nevent: notifications/snapshot\ndata: ${JSON.stringify({
-                            id: 1,
-                            event: "notifications/snapshot",
+                        `id: ep1:1\nevent: xyz.plurnk.notifications.snapshot\ndata: ${JSON.stringify({
+                            specversion: "1.0",
+                            id: "ep1:1",
+                            source: "plurnk:///",
+                            type: "xyz.plurnk.notifications.snapshot",
+                            time: "2026-01-01T00:00:00.001Z",
+                            datacontenttype: "application/json",
                             data: {
                                 reason: "initial",
                                 workspaces: [{ id: 1, name: "demo", projectRoot: "/tmp/demo" }],
@@ -105,11 +109,15 @@ describe("quickshell Watch SSE bridge, 202 proposal settlement, and headless ser
                         })}\n\n`,
                     );
                     res.write(
-                        `id: ep1:2\nevent: loop/proposal\ndata: ${JSON.stringify({
-                            id: 2,
-                            event: "loop/proposal",
-                            workspaceId: 1,
-                            sessionId: 10,
+                        `id: ep1:2\nevent: xyz.plurnk.loop.proposal\ndata: ${JSON.stringify({
+                            specversion: "1.0",
+                            id: "ep1:2",
+                            source: "plurnk:///workspaces/1/sessions/10",
+                            type: "xyz.plurnk.loop.proposal",
+                            time: "2026-01-01T00:00:00.002Z",
+                            datacontenttype: "application/json",
+                            workspaceid: 1,
+                            sessionid: 10,
                             data: {
                                 proposal: {
                                     logEntryId: 99,
@@ -134,19 +142,27 @@ describe("quickshell Watch SSE bridge, 202 proposal settlement, and headless ser
                     setTimeout(() => res.end(), 1300);
                 } else {
                     res.write(
-                        `id: ep1:3\nevent: loop/gate-settled\ndata: ${JSON.stringify({
-                            id: 3,
-                            event: "loop/gate-settled",
-                            workspaceId: 1,
-                            sessionId: 10,
+                        `id: ep1:3\nevent: xyz.plurnk.loop.gate-settled\ndata: ${JSON.stringify({
+                            specversion: "1.0",
+                            id: "ep1:3",
+                            source: "plurnk:///workspaces/1/sessions/10",
+                            type: "xyz.plurnk.loop.gate-settled",
+                            time: "2026-01-01T00:00:00.003Z",
+                            datacontenttype: "application/json",
+                            workspaceid: 1,
+                            sessionid: 10,
                             data: { coordinate: "1/2/3", logEntryId: 99 },
                         })}\n\n`,
                     );
                     rm(lockFile, { force: true }).catch(() => {});
                     res.write(
-                        `id: ep1:4\nevent: service/hibernating\ndata: ${JSON.stringify({
-                            id: 4,
-                            event: "service/hibernating",
+                        `id: ep1:4\nevent: xyz.plurnk.service.hibernating\ndata: ${JSON.stringify({
+                            specversion: "1.0",
+                            id: "ep1:4",
+                            source: "plurnk:///",
+                            type: "xyz.plurnk.service.hibernating",
+                            time: "2026-01-01T00:00:00.004Z",
+                            datacontenttype: "application/json",
                             data: {},
                         })}\n\n`,
                     );
@@ -215,7 +231,7 @@ describe("quickshell Watch SSE bridge, 202 proposal settlement, and headless ser
             assert.equal(sseConnections, 1);
 
             const countBefore2nd = messages.length;
-            // 3. Wait for 2nd SSE connection (Last-Event-ID: ep1:2), gate settlement, and service/hibernating.
+            // 3. Wait for 2nd SSE connection (Last-Event-ID: ep1:2), gate settlement, and xyz.plurnk.service.hibernating.
             const hibernatedAgain = await waitFor(
                 (m) => messages.indexOf(m) >= countBefore2nd && m.type === "state" && m.daemonState === "hibernated" && sseConnections >= 2,
             );
