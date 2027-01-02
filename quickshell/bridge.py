@@ -183,19 +183,19 @@ class WatchState:
         }
 
     def apply_envelope(self, envelope: dict[str, Any]) -> str | None:
-        event = str(envelope.get("event") or "")
+        event = str(envelope.get("type") or "")
         data = envelope.get("data") if isinstance(envelope.get("data"), dict) else {}
-        env_ws = envelope.get("workspaceId")
+        env_ws = envelope.get("workspaceid")
         ws_id = env_ws if isinstance(env_ws, int) else data.get("workspaceId")
 
-        if event == "notifications/resync":
+        if event == "xyz.plurnk.notifications.resync":
             return "resync"
 
-        if event == "service/hibernating":
+        if event == "xyz.plurnk.service.hibernating":
             self.mark_hibernated()
             return "hibernating"
 
-        if event == "notifications/snapshot":
+        if event == "xyz.plurnk.notifications.snapshot":
             self.reset_collections()
             self.daemon_state = "running"
             self.last_error = ""
@@ -244,20 +244,20 @@ class WatchState:
                         self.interactions[(iw, norm_i["interactionId"])] = norm_i
             return None
 
-        if event == "workspace/created" and isinstance(data.get("id"), int):
+        if event == "xyz.plurnk.workspace.created" and isinstance(data.get("id"), int):
             self.workspaces[data["id"]] = {
                 "id": data["id"],
                 "name": str(data.get("name") or data["id"]),
                 "projectRoot": data.get("projectRoot"),
             }
-        elif event == "workspace/renamed" and isinstance(data.get("id"), int):
+        elif event == "xyz.plurnk.workspace.renamed" and isinstance(data.get("id"), int):
             wid = data["id"]
             if wid in self.workspaces:
                 self.workspaces[wid]["name"] = str(data.get("name") or wid)
                 for (sw, _), srec in self.sessions.items():
                     if sw == wid:
                         srec["workspaceName"] = self.workspaces[wid]["name"]
-        elif event in {"workspace/archived", "workspace/deleted"}:
+        elif event in {"xyz.plurnk.workspace.archived", "xyz.plurnk.workspace.deleted"}:
             wid = data.get("id") if isinstance(data.get("id"), int) else ws_id
             if isinstance(wid, int):
                 self.workspaces.pop(wid, None)
@@ -267,7 +267,7 @@ class WatchState:
                     self.proposals.pop(key, None)
                 for key in [k for k in self.interactions if k[0] == wid]:
                     self.interactions.pop(key, None)
-        elif event == "session/created" and isinstance(ws_id, int) and isinstance(data.get("id"), int):
+        elif event == "xyz.plurnk.session.created" and isinstance(ws_id, int) and isinstance(data.get("id"), int):
             sid = data["id"]
             self.sessions[(ws_id, sid)] = {
                 "workspaceId": ws_id,
@@ -282,34 +282,34 @@ class WatchState:
                 "replyExcerpt": "",
                 "replyAt": 0,
             }
-        elif event in {"session/archived", "session/deleted"} and isinstance(ws_id, int):
-            sid = data.get("id") if isinstance(data.get("id"), int) else envelope.get("sessionId")
+        elif event in {"xyz.plurnk.session.archived", "xyz.plurnk.session.deleted"} and isinstance(ws_id, int):
+            sid = data.get("id") if isinstance(data.get("id"), int) else envelope.get("sessionid")
             if isinstance(sid, int):
                 self.sessions.pop((ws_id, sid), None)
                 for key in [k for k, v in self.proposals.items() if k[0] == ws_id and v.get("sessionId") == sid]:
                     self.proposals.pop(key, None)
                 for key in [k for k, v in self.interactions.items() if k[0] == ws_id and v.get("sessionId") == sid]:
                     self.interactions.pop(key, None)
-        elif event == "session/titled" and isinstance(ws_id, int):
-            sid = data.get("id") if isinstance(data.get("id"), int) else envelope.get("sessionId")
+        elif event == "xyz.plurnk.session.titled" and isinstance(ws_id, int):
+            sid = data.get("id") if isinstance(data.get("id"), int) else envelope.get("sessionid")
             if isinstance(sid, int) and (ws_id, sid) in self.sessions:
                 self.sessions[(ws_id, sid)]["title"] = str(data.get("title") or "")
-        elif event == "session/replied" and isinstance(ws_id, int):
-            sid = data.get("sessionId") if isinstance(data.get("sessionId"), int) else envelope.get("sessionId")
+        elif event == "xyz.plurnk.session.replied" and isinstance(ws_id, int):
+            sid = data.get("sessionId") if isinstance(data.get("sessionId"), int) else envelope.get("sessionid")
             if isinstance(sid, int) and (ws_id, sid) in self.sessions:
                 reply = data.get("reply") if isinstance(data.get("reply"), dict) else data
                 self.sessions[(ws_id, sid)]["replyExcerpt"] = str(reply.get("excerpt") or "")
                 self.sessions[(ws_id, sid)]["replyAt"] = reply.get("at") or int(time.time() * 1000)
-        elif event == "loop/started" and isinstance(ws_id, int):
-            sid = data.get("sessionId") if isinstance(data.get("sessionId"), int) else envelope.get("sessionId")
+        elif event == "xyz.plurnk.loop.started" and isinstance(ws_id, int):
+            sid = data.get("sessionId") if isinstance(data.get("sessionId"), int) else envelope.get("sessionid")
             if isinstance(sid, int) and (ws_id, sid) in self.sessions:
                 self.sessions[(ws_id, sid)]["lifecycle"] = "running"
-        elif event == "loop/parked" and isinstance(ws_id, int):
-            sid = data.get("sessionId") if isinstance(data.get("sessionId"), int) else envelope.get("sessionId")
+        elif event == "xyz.plurnk.loop.parked" and isinstance(ws_id, int):
+            sid = data.get("sessionId") if isinstance(data.get("sessionId"), int) else envelope.get("sessionid")
             if isinstance(sid, int) and (ws_id, sid) in self.sessions:
                 self.sessions[(ws_id, sid)]["lifecycle"] = "parked"
-        elif event == "loop/terminated" and isinstance(ws_id, int):
-            sid = data.get("sessionId") if isinstance(data.get("sessionId"), int) else envelope.get("sessionId")
+        elif event == "xyz.plurnk.loop.terminated" and isinstance(ws_id, int):
+            sid = data.get("sessionId") if isinstance(data.get("sessionId"), int) else envelope.get("sessionid")
             if isinstance(sid, int):
                 if (ws_id, sid) in self.sessions:
                     self.sessions[(ws_id, sid)]["lifecycle"] = "idle"
@@ -317,7 +317,7 @@ class WatchState:
                     self.proposals.pop(key, None)
                 for key in [k for k, v in self.interactions.items() if k[0] == ws_id and v.get("sessionId") == sid]:
                     self.interactions.pop(key, None)
-        elif event == "loop/proposal" and isinstance(ws_id, int):
+        elif event == "xyz.plurnk.loop.proposal" and isinstance(ws_id, int):
             prop_raw = data.get("proposal") if isinstance(data.get("proposal"), dict) else data
             norm = self._normalize_proposal(ws_id, prop_raw)
             if norm:
@@ -325,7 +325,7 @@ class WatchState:
                 sid = norm["sessionId"]
                 if (ws_id, sid) in self.sessions:
                     self.sessions[(ws_id, sid)]["lifecycle"] = "parked"
-        elif event == "loop/interaction" and isinstance(ws_id, int):
+        elif event == "xyz.plurnk.loop.interaction" and isinstance(ws_id, int):
             inter_raw = data.get("interaction") if isinstance(data.get("interaction"), dict) else data
             norm_i = self._normalize_interaction(ws_id, inter_raw)
             if norm_i:
@@ -333,7 +333,7 @@ class WatchState:
                 sid = norm_i["sessionId"]
                 if (ws_id, sid) in self.sessions:
                     self.sessions[(ws_id, sid)]["lifecycle"] = "parked"
-        elif event == "loop/gate-settled" and isinstance(ws_id, int):
+        elif event == "xyz.plurnk.loop.gate-settled" and isinstance(ws_id, int):
             coord = data.get("coordinate")
             if isinstance(coord, str) and coord:
                 self.proposals.pop((ws_id, coord), None)
